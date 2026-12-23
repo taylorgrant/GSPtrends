@@ -1,0 +1,473 @@
+
+---
+output: github_document
+---
+
+<!-- README.md is generated from README.Rmd. Please edit that file. -->
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.path = "man/figures/README-",
+  fig.width = 10,
+  fig.height = 5.5,
+  dpi = 150,
+  out.width = "100%",
+  warning = FALSE,
+  message = FALSE
+)
+
+library(GSPtrends)
+library(dplyr)
+
+automotive_results <- readRDS("data-raw/readme_trends.rds")
+```
+
+# GSPtrends
+
+**Google Trends retrieval, calibration, and search interest analysis.**
+
+GSPtrends is an R package for retrieving, calibrating, and analyzing
+Google Trends search interest data.
+
+Google Trends provides a valuable measure of consumer search behavior,
+but its five-term comparison limit, independent query normalization,
+and integer-valued search interest scores introduce challenges when
+analyzing larger competitive sets.
+
+GSPtrends addresses these challenges through adaptive query planning,
+cross-query calibration, and measurement quality assessment, alongside
+a comprehensive suite of analytical and visualization tools.
+
+## Key capabilities
+
+- Retrieval across more than five search terms
+- Cross-query calibration onto a common relative scale
+- Adaptive refinement of low-resolution measurements
+- Measurement quality assessment
+- Share of search analysis
+- Period-over-period and year-over-year comparisons
+- Time series decomposition and momentum analysis
+- Seasonal profiling
+- Anomaly detection
+- Event analysis
+- Competitive dynamics
+- Support for multiple temporal resolutions
+
+## Installation
+
+Install the development version from GitHub:
+
+```{r installation, eval=FALSE}
+# Replace OWNER with the GitHub repository owner.
+remotes::install_github(
+  "OWNER/GSPtrends",
+  ref = "v2_rewrite"
+)
+```
+
+## Getting started
+
+```{r libraries}
+library(GSPtrends)
+library(dplyr)
+```
+
+### Retrieving search interest
+
+The following example retrieves five years of weekly Google Trends
+search interest for ten luxury automotive brands in the United States.
+
+Searches are restricted to the Autos & Vehicles category to reduce
+ambiguity associated with search terms such as Lincoln and Genesis.
+
+```{r retrieval, eval=FALSE}
+keywords <- c(
+  "Acura",
+  "Audi",
+  "BMW",
+  "Cadillac",
+  "Genesis",
+  "Lexus",
+  "Lincoln",
+  "Mercedes",
+  "Porsche",
+  "Volvo"
+)
+
+automotive_results <- get_trends(
+  keywords = keywords,
+  anchor = "BMW",
+  geo = "US",
+  time = "2021-12-19 2026-12-20",
+  category = 47,
+  max_refinements = 5L,
+  delay = 90,
+  checkpoint = "automotive_checkpoint.rds"
+)
+```
+
+GSPtrends automatically divides the search terms into overlapping
+queries, estimates calibration factors, assesses measurement quality,
+and requests additional comparisons when necessary and feasible.
+
+### Cross-query calibration
+
+Google Trends independently normalizes each query, meaning that
+search interest values from separate queries cannot be directly
+compared.
+
+GSPtrends uses overlapping search terms to estimate multiplicative
+calibration factors that place observations on a common relative scale.
+
+```{r query-plan}
+automotive_results$queries
+```
+
+```{r calibration-factors}
+automotive_results$factors
+```
+
+The lower and upper bounds represent feasible calibration factors
+under the assumed rounding model. They are not statistical
+confidence intervals.
+
+### Measurement quality
+
+Search terms with relatively low search interest can suffer from
+limited measurement resolution when compared with substantially
+more popular terms.
+
+GSPtrends assesses measurement quality and can adaptively retrieve
+additional comparisons to improve resolution.
+
+```{r measurement-quality}
+automotive_results$preferred |>
+  select(
+    keyword,
+    query,
+    mean_hits,
+    relative_quantization_rmse,
+    quality
+  ) |>
+  arrange(desc(mean_hits))
+```
+
+## Example dataset
+
+GSPtrends includes a calibrated dataset containing 2,620 weekly
+observations across ten automotive brands, covering December 2021
+through December 2026.
+
+The remaining examples use this bundled dataset and do not require
+live requests to Google Trends.
+
+```{r example-data}
+data(automotive_trends)
+
+automotive_trends |>
+  select(date, keyword, hits, scale, hits_calibrated) |>
+  head(10)
+```
+
+## Search interest
+
+Calibrated search interest allows direct relative comparisons across
+search terms retrieved from multiple queries.
+
+```{r search-interest}
+plot_interest(automotive_trends)
+```
+
+### Smoothed search interest
+
+Moving averages help distinguish underlying movements in search
+interest from short-term fluctuations.
+
+```{r smoothed-interest}
+smoothed <- smooth_interest(
+  automotive_trends,
+  window = 13
+)
+
+plot_interest(smoothed, value = "hits_smoothed")
+```
+
+## Share of search
+
+Share of search expresses each search term's calibrated interest
+as a proportion of total calibrated interest across the selected
+competitive set.
+
+```{r share-of-search}
+shares <- calculate_share(automotive_trends)
+
+plot_share(shares)
+```
+
+Share of search is conditional on the selected search terms and
+should not be interpreted as market share or share of all
+automotive searches.
+
+
+## Performance summaries
+
+GSPtrends summarizes search interest, share of search, recent
+performance, period-over-period changes, and year-over-year
+changes across configurable time horizons.
+
+```{r performance-summary}
+summary <- query_summary(automotive_trends)
+
+summary |>
+  select(
+    keyword,
+    mean_interest,
+    mean_share,
+    period_change_13,
+    yoy_change_13
+  )
+```
+
+### Competitive performance visualization
+
+Compare brands on their relative search interest and recent
+performance.
+
+```{r performance-plot}
+plot_summary(
+  summary,
+  x = "mean_share",
+  y = "yoy_change_13",
+  size = "mean_interest"
+)
+```
+
+## Calendar period comparisons
+
+Aggregate search interest into calendar periods and calculate
+period-over-period and year-over-year changes.
+
+```{r quarterly-performance}
+quarterly <- period_summary(
+  automotive_trends,
+  period = "quarterly"
+)
+
+quarterly |>
+  filter(keyword == "BMW") |>
+  select(
+    keyword,
+    period_start,
+    mean_interest,
+    mean_share,
+    period_change,
+    yoy_change
+  ) |>
+  tail(8)
+```
+
+
+## Time series decomposition
+
+Separate observed search interest into underlying trend,
+seasonal patterns, and irregular fluctuations using STL
+decomposition.
+
+```{r decomposition}
+decomposed <- decompose_trends(automotive_trends)
+
+plot_decomposition(
+  decomposed,
+  keywords = c("BMW", "Mercedes")
+)
+```
+
+### Underlying trends
+
+Compare underlying trends across competing brands while
+reducing the influence of recurring seasonal patterns.
+
+```{r underlying-trends}
+plot_trend(
+  decomposed,
+  keywords = c("BMW", "Mercedes", "Audi", "Lexus")
+)
+```
+
+### Trend and seasonal strength
+
+Quantify the relative strength of underlying trends and
+seasonal patterns for each search term.
+
+```{r decomposition-summary}
+decomposition_summary(decomposed) |>
+  select(
+    keyword,
+    trend_strength,
+    seasonal_strength,
+    trend_change
+  )
+```
+
+
+## Momentum analysis
+
+Observed search interest can change because of underlying
+growth, recurring seasonality, or short-term fluctuations.
+
+GSPtrends compares momentum across observed, seasonally
+adjusted, and trend components.
+
+```{r momentum}
+momentum_summary(decomposed) |>
+  select(
+    keyword,
+    observed_momentum_13,
+    adjusted_momentum_13,
+    trend_momentum_13
+  )
+```
+
+
+## Seasonal profiling
+
+Identify recurring patterns in search behavior and compare
+seasonal effects across brands.
+
+```{r seasonal-profile}
+seasonality <- seasonal_profile(decomposed)
+
+plot_seasonal_profile(
+  seasonality,
+  type = "heatmap"
+)
+```
+
+### Seasonal strength and timing
+
+```{r seasonal-summary}
+seasonal_summary(seasonality)
+```
+
+
+## Anomaly detection
+
+Identify unusually high or low search interest relative to
+the estimated trend and seasonal components using robust
+standardized residuals.
+
+```{r anomalies}
+anomalies <- detect_anomalies(decomposed)
+
+plot_anomalies(
+  anomalies,
+  keywords = c("BMW", "Mercedes", "Lexus")
+)
+```
+
+Consecutive anomalous observations can also be consolidated
+into episodes to characterize their duration, magnitude,
+and cumulative deviation from expected interest.
+
+```{r anomaly-episodes}
+summarise_anomalies(anomalies) |>
+  arrange(desc(abs(cumulative_excess))) |>
+  head(10)
+```
+
+## Event analysis
+
+Examine changes in search interest surrounding a defined
+event, relative to a pre-event baseline.
+
+```{r event-analysis}
+event <- event_analysis(
+  automotive_trends,
+  event_start = "2025-02-09",
+  event_name = "Super Bowl LIX",
+  pre_periods = 8,
+  post_periods = 8
+)
+
+plot_event(
+  event,
+  keywords = c("BMW", "Mercedes", "Lexus", "Cadillac"),
+  metric = "lift"
+)
+```
+
+```{r event-summary}
+event$summary |>
+  select(
+    keyword,
+    event_lift,
+    peak_lift,
+    post_lift,
+    retained_lift
+  )
+```
+
+Event analysis measures deviations from a historical
+baseline. It does not establish that the event caused
+the observed changes in search interest.
+
+
+## Competitive dynamics
+
+Distinguish brand-specific search interest movements from
+broader movements across the competitive set.
+
+GSPtrends constructs a leave-one-out competitive benchmark
+for each search term and estimates its relationship with
+that benchmark.
+
+```{r competitive-dynamics}
+competitive <- competitive_dynamics(automotive_trends)
+
+competitive$summary |>
+  select(
+    keyword,
+    competitive_beta,
+    competitive_correlation,
+    r_squared,
+    residual_sd
+  )
+```
+
+### Brand-specific movements
+
+```{r competitive-residuals}
+library(ggplot2)
+
+competitive$data |>
+  filter(keyword %in% c("BMW", "Mercedes", "Lexus")) |>
+  ggplot(aes(date, residual, color = keyword)) +
+  geom_hline(yintercept = 0, linetype = "dashed") +
+  geom_line(linewidth = 0.7) +
+  facet_wrap(~keyword, ncol = 1) +
+  labs(
+    title = "Brand-specific search interest movements",
+    subtitle = "Residual deviations from competitive benchmarks",
+    x = NULL,
+    y = "Standardized residual",
+    color = NULL
+  ) +
+  theme_minimal() +
+  theme(legend.position = "none")
+```
+
+These residuals represent movements not explained by the
+specified competitive benchmark. They should not be
+interpreted as causal estimates of marketing effectiveness.
+
+
+## Data source
+
+Google Trends (https://trends.google.com/).
+
+The example data represents a static snapshot. Repeating the
+original queries may produce different results due to sampling
+and historical data revisions.
+
