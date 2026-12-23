@@ -1,3 +1,151 @@
+#' Summarize Search Interest by Calendar Period
+#'
+#' Aggregates search interest and competitive share into
+#' calendar periods and calculates period-over-period,
+#' annual, and baseline-relative performance metrics.
+#'
+#' @param data A data frame containing `date`, `keyword`,
+#'   and the numeric column specified by `value`.
+#' @param value Name of the numeric interest column.
+#'   Values must be non-negative and finite or missing.
+#' @param period Calendar aggregation period. One of
+#'   `"hourly"`, `"daily"`, `"weekly"`, `"monthly"`,
+#'   `"quarterly"`, or `"annual"`.
+#' @param frequency Input sampling frequency. If `"auto"`,
+#'   the frequency is inferred from the supplied timestamps.
+#'   An explicitly specified frequency must match the
+#'   inferred frequency.
+#' @param baseline Optional start and end boundaries for
+#'   calculating baseline-relative performance.
+#' @param exclude_last Logical. If TRUE, excludes the final
+#'   timestamp across the entire dataset while retaining
+#'   its expected position in the calendar observation grid.
+#' @param complete_only Logical. If TRUE, returns only
+#'   periods with complete interest and competitive share
+#'   coverage.
+#' @param week_start Integer from 1 to 7 specifying the
+#'   first day of the week, with Monday equal to 1 and
+#'   Sunday equal to 7.
+#'
+#' @details
+#' All timestamps and calendar boundaries are evaluated
+#' in UTC. Calendar periods are left-inclusive and
+#' right-exclusive.
+#'
+#' The expected observation grid extends across the
+#' complete calendar periods containing the first and
+#' last supplied timestamps. The original sampling-grid
+#' alignment is preserved.
+#'
+#' Absent observations are represented as missing values.
+#' Missing observations are not imputed.
+#'
+#' Interest coverage is the proportion of expected
+#' observations with finite interest values. Share coverage
+#' is the proportion with valid competitive shares.
+#'
+#' A period is complete only when both interest coverage
+#' and share coverage equal one.
+#'
+#' Share of search requires finite, non-negative interest
+#' for every keyword and positive total interest at the
+#' corresponding timestamp. Period share is the arithmetic
+#' mean of valid periodic shares.
+#'
+#' Period-over-period and annual comparisons require
+#' complete current and comparison periods. Comparisons
+#' are aligned by calendar period identifiers rather than
+#' by the positions of available rows.
+#'
+#' Annual comparisons use offsets of 8760 hours, 365 days,
+#' 52 weeks, 12 months, four quarters, or one year.
+#' Hourly, daily, and weekly offsets approximate
+#' calendar-year comparisons and may differ from the
+#' corresponding calendar date.
+#'
+#' Interest changes are relative changes requiring a
+#' positive comparison denominator. Share changes are
+#' absolute differences in proportions and can be
+#' multiplied by 100 to obtain percentage-point changes.
+#'
+#' Baseline indices compare period mean interest against
+#' the mean of finite baseline observations. Baseline
+#' share changes compare period mean share against the
+#' mean of valid baseline shares.
+#'
+#' When incomplete periods are retained, descriptive
+#' statistics and baseline-relative metrics may be
+#' calculated from partial observations. Period-over-period
+#' and annual comparisons remain unavailable.
+#'
+#' Observations are assigned to calendar periods according
+#' to their timestamps. Observations representing intervals
+#' that cross calendar boundaries are not prorated.
+#'
+#' Mean interest represents average search intensity,
+#' not cumulative search volume.
+#'
+#' Calendar periods containing no expected sampling
+#' timestamps are not represented in the output.
+#'
+#' @return A tibble containing one row per keyword and
+#'   calendar period, with the following columns:
+#' \describe{
+#'   \item{keyword}{Search keyword.}
+#'   \item{period_label}{Formatted calendar period label.}
+#'   \item{period_start, period_end}{Inclusive start and
+#'     exclusive end timestamps in UTC.}
+#'   \item{period, frequency}{Aggregation period and
+#'     input sampling frequency.}
+#'   \item{n_periods}{Expected observation count.}
+#'   \item{n_observed}{Finite interest observation count.}
+#'   \item{n_share_observed}{Valid share observation count.}
+#'   \item{coverage, share_coverage}{Interest and share
+#'     coverage proportions.}
+#'   \item{complete_period}{Whether both coverage
+#'     proportions equal one.}
+#'   \item{mean_interest, median_interest}{Descriptive
+#'     interest statistics.}
+#'   \item{mean_share}{Mean periodic competitive share.}
+#'   \item{period_change, yoy_change}{Relative interest
+#'     changes against the preceding and annual periods.}
+#'   \item{share_change, share_yoy}{Absolute share
+#'     changes against the preceding and annual periods.}
+#' }
+#'
+#' When a baseline is supplied, additional columns include:
+#' \describe{
+#'   \item{baseline_n}{Number of finite baseline
+#'     interest observations.}
+#'   \item{baseline_mean}{Mean baseline interest.}
+#'   \item{baseline_share}{Mean baseline competitive share.}
+#'   \item{interest_index}{Period mean interest relative
+#'     to baseline mean interest, multiplied by 100.}
+#'   \item{share_baseline_change}{Absolute difference
+#'     between period mean share and baseline mean share.}
+#' }
+#'
+#' @seealso [query_summary()], [calculate_share()],
+#'   [infer_frequency()]
+#'
+#' @examples
+#' data <- data.frame(
+#'   date = seq(
+#'     as.Date("2024-01-01"),
+#'     by = "day",
+#'     length.out = 91
+#'   ),
+#'   keyword = "BMW",
+#'   hits_calibrated = seq_len(91)
+#' )
+#'
+#' period_summary(
+#'   data,
+#'   period = "monthly",
+#'   exclude_last = FALSE
+#' )
+#'
+#' @export
 period_summary <- function(
   data,
   value = "hits_calibrated",
@@ -28,31 +176,66 @@ period_summary <- function(
 
   # VALIDATE INPUTS ----------------------------------------------------
 
+  if (
+    !is.character(value) ||
+      length(value) != 1L ||
+      is.na(value) ||
+      !nzchar(value)
+  ) {
+    stop(
+      "value must be a non-empty column name.",
+      call. = FALSE
+    )
+  }
+
+  if (!is.data.frame(data)) {
+    stop(
+      "data must be a data frame.",
+      call. = FALSE
+    )
+  }
+
   required_cols <- c("date", "keyword", value)
 
   if (!all(required_cols %in% names(data))) {
     stop(
       "Missing required columns: ",
-      paste(setdiff(required_cols, names(data)), collapse = ", "),
+      paste(
+        setdiff(required_cols, names(data)),
+        collapse = ", "
+      ),
       call. = FALSE
     )
   }
 
   if (nrow(data) == 0L) {
-    stop("No observations available.", call. = FALSE)
+    stop(
+      "No observations available.",
+      call. = FALSE
+    )
   }
 
   if (!is.numeric(data[[value]])) {
-    stop("The value column must be numeric.", call. = FALSE)
+    stop(
+      "The value column must be numeric.",
+      call. = FALSE
+    )
   }
 
   if (!inherits(data$date, c("Date", "POSIXct"))) {
-    stop("date must be Date or POSIXct.", call. = FALSE)
+    stop(
+      "date must be Date or POSIXct.",
+      call. = FALSE
+    )
   }
 
-  if (anyNA(data$date) || anyNA(data$keyword)) {
+  if (
+    anyNA(data$date) ||
+      any(!is.finite(as.numeric(data$date))) ||
+      anyNA(data$keyword)
+  ) {
     stop(
-      "Dates and keywords cannot be missing.",
+      "Dates and keywords must be valid and non-missing.",
       call. = FALSE
     )
   }
@@ -64,25 +247,61 @@ period_summary <- function(
     )
   }
 
-  if (
-    length(week_start) != 1L ||
-      !week_start %in% 1:7
-  ) {
+  if (any(is.infinite(data[[value]]))) {
     stop(
-      "week_start must be between 1 and 7.",
+      "Interest values cannot be infinite.",
       call. = FALSE
     )
   }
+
+  if (
+    !is.numeric(week_start) ||
+      length(week_start) != 1L ||
+      !is.finite(week_start) ||
+      !week_start %in% 1:7
+  ) {
+    stop(
+      "week_start must be an integer between 1 and 7.",
+      call. = FALSE
+    )
+  }
+
+  if (
+    !is.logical(exclude_last) ||
+      length(exclude_last) != 1L ||
+      is.na(exclude_last)
+  ) {
+    stop(
+      "exclude_last must be TRUE or FALSE.",
+      call. = FALSE
+    )
+  }
+
+  if (
+    !is.logical(complete_only) ||
+      length(complete_only) != 1L ||
+      is.na(complete_only)
+  ) {
+    stop(
+      "complete_only must be TRUE or FALSE.",
+      call. = FALSE
+    )
+  }
+
+  week_start <- as.integer(week_start)
 
   # PREPARE DATA -------------------------------------------------------
 
   data <- data |>
     dplyr::ungroup() |>
-    dplyr::mutate(
+    dplyr::transmute(
+      interest_value = .data[[value]],
+
       date = lubridate::with_tz(
         as.POSIXct(date, tz = "UTC"),
         tzone = "UTC"
       ),
+
       keyword = as.character(keyword)
     ) |>
     dplyr::arrange(keyword, date)
@@ -179,9 +398,14 @@ period_summary <- function(
   }
 
   safe_ratio <- function(x, y) {
+    ratio <- x / y
+
     dplyr::if_else(
-      is.finite(x) & is.finite(y) & y > 0,
-      x / y,
+      is.finite(x) &
+        is.finite(y) &
+        y > 0 &
+        is.finite(ratio),
+      ratio,
       NA_real_
     )
   }
@@ -253,7 +477,7 @@ period_summary <- function(
     last_date <- max(data$date)
 
     data <- data |>
-      dplyr::filter(date < last_date)
+      dplyr::filter(date < .env$last_date)
   }
 
   if (nrow(data) == 0L) {
@@ -270,12 +494,7 @@ period_summary <- function(
     date = expected_dates
   ) |>
     dplyr::left_join(
-      data |>
-        dplyr::select(
-          keyword,
-          date,
-          dplyr::all_of(value)
-        ),
+      data,
       by = c("keyword", "date"),
       relationship = "one-to-one"
     )
@@ -285,14 +504,14 @@ period_summary <- function(
   data <- data |>
     dplyr::group_by(date) |>
     dplyr::mutate(
-      total_interest = if (all(is.finite(.data[[value]]))) {
-        sum(.data[[value]])
+      total_interest = if (all(is.finite(interest_value))) {
+        sum(interest_value)
       } else {
         NA_real_
       },
 
       summary_share = safe_ratio(
-        .data[[value]],
+        interest_value,
         total_interest
       )
     ) |>
@@ -305,9 +524,12 @@ period_summary <- function(
       filter_baseline(baseline) |>
       dplyr::group_by(keyword) |>
       dplyr::summarise(
-        baseline_n = sum(is.finite(.data[[value]])),
-        baseline_mean = safe_mean(.data[[value]]),
+        baseline_n = sum(is.finite(interest_value)),
+
+        baseline_mean = safe_mean(interest_value),
+
         baseline_share = safe_mean(summary_share),
+
         .groups = "drop"
       )
   }
@@ -323,16 +545,16 @@ period_summary <- function(
       n_periods = dplyr::n(),
 
       n_observed = sum(
-        is.finite(.data[[value]])
+        is.finite(interest_value)
       ),
 
       n_share_observed = sum(
         is.finite(summary_share)
       ),
 
-      mean_interest = safe_mean(.data[[value]]),
+      mean_interest = safe_mean(interest_value),
 
-      median_interest = safe_median(.data[[value]]),
+      median_interest = safe_median(interest_value),
 
       mean_share = safe_mean(summary_share),
 
@@ -349,6 +571,7 @@ period_summary <- function(
         share_coverage == 1,
 
       period = .env$period,
+
       frequency = .env$frequency
     )
 
@@ -436,8 +659,11 @@ period_summary <- function(
   previous <- comparison |>
     dplyr::transmute(
       keyword,
+
       period_id = period_id + 1L,
+
       previous_interest = comparison_interest,
+
       previous_share = comparison_share
     )
 
@@ -456,8 +682,11 @@ period_summary <- function(
   year_ago <- comparison |>
     dplyr::transmute(
       keyword,
-      period_id = period_id + annual_offset,
+
+      period_id = period_id + .env$annual_offset,
+
       year_ago_interest = comparison_interest,
+
       year_ago_share = comparison_share
     )
 
@@ -477,33 +706,41 @@ period_summary <- function(
     dplyr::mutate(
       period_change = dplyr::if_else(
         complete_period,
+
         safe_ratio(
           mean_interest,
           previous_interest
         ) -
           1,
+
         NA_real_
       ),
 
       yoy_change = dplyr::if_else(
         complete_period,
+
         safe_ratio(
           mean_interest,
           year_ago_interest
         ) -
           1,
+
         NA_real_
       ),
 
       share_change = dplyr::if_else(
         complete_period,
+
         mean_share - previous_share,
+
         NA_real_
       ),
 
       share_yoy = dplyr::if_else(
         complete_period,
+
         mean_share - year_ago_share,
+
         NA_real_
       )
     )
