@@ -169,6 +169,24 @@ format_window <- function(window, info) {
   paste0(amount, "-", unit)
 }
 
+smoothing_label <- function(data, window, alignment = NULL) {
+  info <- tryCatch(
+    infer_frequency(data),
+    error = function(e) NULL
+  )
+
+  window_label <- if (is.null(info) || !isTRUE(info$regular)) {
+    paste0(window, "-observation")
+  } else {
+    format_window(window, info)
+  }
+
+  paste(
+    c(window_label, alignment, "moving average"),
+    collapse = " "
+  )
+}
+
 infer_frequency <- function(data) {
   if (!"date" %in% names(data)) {
     stop("Data must contain a date column.", call. = FALSE)
