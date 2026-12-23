@@ -12,7 +12,7 @@ fetch_trends(
   gprop = "web",
   hl = "en-US",
   tz = 0,
-  cookie_url = "https://trends.google.com/Cookies/NID"
+  cookie_url = "http://trends.google.com/Cookies/NID"
 )
 }
 \arguments{
