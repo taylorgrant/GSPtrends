@@ -104,7 +104,3 @@ seasonal_summary <- function(data) {
       dplyr::desc(amplitude)
     )
 }
-
-#
-hourly_profile <- hourly_decomposed |>
-  seasonal_profile()
