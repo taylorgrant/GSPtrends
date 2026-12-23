@@ -1,3 +1,182 @@
+#' Plot Seasonal Search Interest Profiles
+#'
+#' Visualizes recurring seasonal patterns in search
+#' interest using line plots, heatmaps, or day-by-hour
+#' calendar heatmaps.
+#'
+#' @param data A data frame containing `keyword`, `period`,
+#'   `frequency`, `method`, `seasonal_effect`,
+#'   `relative_effect`, and `seasonal_index`.
+#'   Typically returned by [seasonal_profile()].
+#' @param keywords Optional character vector specifying
+#'   the keywords to display. If NULL, all keywords
+#'   are included.
+#' @param metric Seasonal metric to display:
+#'   `"relative"` for seasonal effects relative to mean
+#'   trend, `"absolute"` for effects in the original
+#'   measurement units, or `"index"` for seasonal indices
+#'   centered on 100.
+#' @param facet Logical indicating whether to display
+#'   keywords in separate panels. Only applies to
+#'   line plots.
+#' @param type Visualization type. Either `"line"`,
+#'   `"heatmap"`, or `"calendar"`. Calendar plots require
+#'   an `hour_of_week` seasonal profile.
+#' @param color_limit Positive numeric distance from
+#'   the neutral reference value to either endpoint
+#'   of the heatmap color scale. If NULL, a
+#'   metric-specific default is used.
+#'   Ignored for line plots.
+#' @param colors Optional character vector of line colors.
+#'   Named vectors associate colors with keywords.
+#'   Unnamed vectors follow alphabetical keyword order.
+#'   Only applies to line plots.
+#' @param title Optional plot title. If NULL, a title
+#'   is generated from the seasonal frequency.
+#' @param subtitle Optional plot subtitle. If NULL,
+#'   a subtitle is generated from the estimation
+#'   method and available timezone metadata.
+#'
+#' @details
+#' ## Seasonal frequencies
+#'
+#' Supported seasonal profiles include:
+#'
+#' - `monthly`: month of year, from 1 to 12.
+#' - `weekly`: ISO week of year, from 1 to 53.
+#' - `daily`: calendar day of year on a common
+#'   leap-year grid, from 1 to 366.
+#' - `day_of_week`: Monday through Sunday, from 1 to 7.
+#' - `hour_of_day`: hour of day, from 0 to 23.
+#' - `hour_of_week`: consecutive hours from Monday
+#'   at midnight through Sunday at 23:00, from 0 to 167.
+#' - `time_of_day`: intraday bins defined by the
+#'   sampling interval in seconds.
+#'
+#' Only one seasonal frequency and estimation method
+#' may be displayed at a time.
+#'
+#' When available, timezone and sampling interval
+#' metadata must be consistent across displayed profiles.
+#'
+#' ## Seasonal metrics
+#'
+#' Absolute seasonal effects are expressed in the
+#' original measurement units.
+#'
+#' Relative seasonal effects express the seasonal
+#' component as a proportion of the keyword's mean trend.
+#'
+#' Seasonal indices express the same relative effect
+#' on an index scale centered on 100.
+#'
+#' For example, a relative seasonal effect of 0.15
+#' corresponds to a seasonal index of 115.
+#'
+#' Relative effects and indices are generally more
+#' suitable for comparing seasonal patterns across
+#' keywords with different underlying interest levels.
+#'
+#' Absolute effects require a common measurement scale
+#' for meaningful cross-keyword comparisons.
+#'
+#' ## Visualization types
+#'
+#' Line plots display seasonal effects across the
+#' seasonal cycle. A horizontal reference line
+#' identifies the neutral seasonal effect.
+#'
+#' Heatmaps display keywords in rows and seasonal
+#' periods in columns.
+#'
+#' Calendar heatmaps display days of the week in rows
+#' and hours of the day in columns. Multiple keywords
+#' are displayed in separate panels.
+#'
+#' ## Heatmap color scales
+#'
+#' Heatmaps use a symmetric diverging color scale.
+#' Blue represents effects below the neutral reference,
+#' white represents the neutral reference, and red
+#' represents effects above the neutral reference.
+#'
+#' The default color limits are:
+#'
+#' - Relative effects: -25 to +25 percent.
+#' - Seasonal indices: 75 to 125.
+#' - Absolute effects: symmetric limits based on the
+#'   largest finite absolute seasonal effect.
+#'
+#' Values beyond the color limits are displayed using
+#' the corresponding endpoint color. The underlying
+#' values are not truncated or modified.
+#'
+#' Fixed color limits facilitate comparisons across
+#' independently generated heatmaps. Absolute-effect
+#' heatmaps require an explicitly shared `color_limit`
+#' for comparable color intensities across plots.
+#'
+#' ## Missing observations
+#'
+#' The complete seasonal grid is constructed for
+#' each displayed keyword.
+#'
+#' Missing and non-finite seasonal effects are
+#' represented as NA. Missing bins interrupt line
+#' plots and appear grey in heatmaps.
+#'
+#' No interpolation or imputation is performed.
+#'
+#' ## Observation counts
+#'
+#' When the `n` column is available, the plot caption
+#' reports the range of observation counts across
+#' bins with finite seasonal effects.
+#'
+#' These counts describe contributing observations,
+#' not independent seasonal cycles or effective
+#' statistical sample sizes.
+#'
+#' ## Interpretation
+#'
+#' Seasonal profiles describe estimated recurring
+#' patterns in search interest. They do not establish
+#' statistical significance or causal effects.
+#'
+#' @return A ggplot object that can be further customized
+#'   using ggplot2 layers, scales, labels, and themes.
+#'
+#' @seealso [seasonal_profile()], [seasonal_summary()],
+#'   [decompose_trends()], [plot_decomposition()],
+#'   [plot_trend()]
+#'
+#' @examples
+#' t <- seq_len(156)
+#'
+#' data <- data.frame(
+#'   date = seq(
+#'     as.Date("2022-01-02"),
+#'     by = "week",
+#'     length.out = length(t)
+#'   ),
+#'   keyword = "BMW",
+#'   hits_calibrated = 50 + 0.1 * t +
+#'     5 * sin(2 * pi * t / 52)
+#' )
+#'
+#' profile <- data |>
+#'   decompose_trends() |>
+#'   seasonal_profile()
+#'
+#' plot_seasonal_profile(profile)
+#'
+#' plot_seasonal_profile(
+#'   profile,
+#'   type = "heatmap",
+#'   metric = "index"
+#' )
+#'
+#' @export
 plot_seasonal_profile <- function(
   data,
   keywords = NULL,
@@ -14,6 +193,10 @@ plot_seasonal_profile <- function(
 
   # VALIDATE INPUTS ----------------------------------------------------
 
+  if (!is.data.frame(data)) {
+    stop("data must be a data frame.", call. = FALSE)
+  }
+
   required_cols <- c(
     "keyword",
     "period",
@@ -27,24 +210,104 @@ plot_seasonal_profile <- function(
   if (!all(required_cols %in% names(data))) {
     stop(
       "Missing required columns: ",
-      paste(setdiff(required_cols, names(data)), collapse = ", "),
+      paste(
+        setdiff(required_cols, names(data)),
+        collapse = ", "
+      ),
       call. = FALSE
     )
   }
 
-  data <- dplyr::ungroup(data)
+  numeric_cols <- c(
+    "period",
+    "seasonal_effect",
+    "relative_effect",
+    "seasonal_index"
+  )
+
+  if (
+    !all(vapply(
+      data[numeric_cols],
+      is.numeric,
+      logical(1)
+    ))
+  ) {
+    stop(
+      "Seasonal periods and effects must be numeric.",
+      call. = FALSE
+    )
+  }
+
+  if (
+    anyNA(data$keyword) ||
+      any(!nzchar(as.character(data$keyword)))
+  ) {
+    stop(
+      "Keywords must be non-missing and non-empty.",
+      call. = FALSE
+    )
+  }
+
+  if (
+    !is.logical(facet) ||
+      length(facet) != 1L ||
+      is.na(facet)
+  ) {
+    stop("facet must be TRUE or FALSE.", call. = FALSE)
+  }
+
+  data <- data |>
+    dplyr::ungroup() |>
+    dplyr::mutate(
+      keyword = as.character(keyword),
+      frequency = as.character(frequency),
+      method = as.character(method)
+    )
+
+  # KEYWORD SELECTION --------------------------------------------------
 
   if (!is.null(keywords)) {
+    if (
+      !is.character(keywords) ||
+        length(keywords) == 0L ||
+        anyNA(keywords) ||
+        any(!nzchar(keywords))
+    ) {
+      stop(
+        "keywords must be a non-empty character vector.",
+        call. = FALSE
+      )
+    }
+
+    unknown_keywords <- setdiff(
+      keywords,
+      data$keyword
+    )
+
+    if (length(unknown_keywords) > 0L) {
+      stop(
+        "Unknown keywords: ",
+        paste(unknown_keywords, collapse = ", "),
+        call. = FALSE
+      )
+    }
+
     data <- data |>
-      dplyr::filter(keyword %in% keywords)
+      dplyr::filter(
+        keyword %in% .env$keywords
+      )
   }
 
   if (nrow(data) == 0L) {
     stop("No observations to plot.", call. = FALSE)
   }
 
+  # VALIDATE PROFILE METADATA ------------------------------------------
+
   if (
-    dplyr::n_distinct(data$frequency) != 1L ||
+    anyNA(data$frequency) ||
+      anyNA(data$method) ||
+      dplyr::n_distinct(data$frequency) != 1L ||
       dplyr::n_distinct(data$method) != 1L
   ) {
     stop(
@@ -63,11 +326,48 @@ plot_seasonal_profile <- function(
   frequency <- unique(data$frequency)
   method <- unique(data$method)
 
+  if (!method %in% c("median", "stl")) {
+    stop(
+      "Unsupported seasonal estimation method.",
+      call. = FALSE
+    )
+  }
+
   if (type == "calendar" && frequency != "hour_of_week") {
     stop(
       "Calendar plots require an hour_of_week profile.",
       call. = FALSE
     )
+  }
+
+  for (column in c("timezone", "interval_seconds")) {
+    if (column %in% names(data)) {
+      if (dplyr::n_distinct(data[[column]]) > 1L) {
+        stop(
+          "Inconsistent profile metadata: ",
+          column,
+          ".",
+          call. = FALSE
+        )
+      }
+    }
+  }
+
+  if ("n" %in% names(data)) {
+    if (
+      !is.numeric(data$n) ||
+        any(
+          !is.na(data$n) &
+            (!is.finite(data$n) |
+              data$n < 0 |
+              data$n != floor(data$n))
+        )
+    ) {
+      stop(
+        "Observation counts must be non-negative integers or NA.",
+        call. = FALSE
+      )
+    }
   }
 
   # METRIC CONFIGURATION -----------------------------------------------
@@ -102,7 +402,11 @@ plot_seasonal_profile <- function(
 
   data <- data |>
     dplyr::mutate(
-      plot_value = .data[[value]]
+      plot_value = dplyr::if_else(
+        is.finite(.data[[value]]),
+        as.numeric(.data[[value]]),
+        NA_real_
+      )
     ) |>
     dplyr::arrange(keyword, period)
 
@@ -195,9 +499,11 @@ plot_seasonal_profile <- function(
       interval <- unique(data$interval_seconds)
 
       if (
-        length(interval) != 1L ||
+        !is.numeric(interval) ||
+          length(interval) != 1L ||
           !is.finite(interval) ||
-          interval <= 0
+          interval <= 0 ||
+          interval >= 86400
       ) {
         stop(
           "Invalid sampling interval.",
@@ -221,6 +527,70 @@ plot_seasonal_profile <- function(
     stop("Unsupported seasonal frequency.", call. = FALSE)
   )
 
+  # VALIDATE SEASONAL PERIODS ------------------------------------------
+
+  if (
+    any(!is.finite(data$period)) ||
+      any(data$period != floor(data$period)) ||
+      any(data$period < axis_info$limits[1]) ||
+      any(data$period > axis_info$limits[2])
+  ) {
+    stop(
+      "Invalid seasonal periods for the selected frequency.",
+      call. = FALSE
+    )
+  }
+
+  # VALIDATE LINE COLORS -----------------------------------------------
+
+  if (type == "line" && !is.null(colors)) {
+    if (
+      !is.character(colors) ||
+        length(colors) == 0L ||
+        anyNA(colors) ||
+        any(!nzchar(colors))
+    ) {
+      stop(
+        "colors must be a non-empty character vector.",
+        call. = FALSE
+      )
+    }
+
+    plot_keywords <- sort(unique(data$keyword))
+
+    if (is.null(names(colors))) {
+      if (length(colors) < length(plot_keywords)) {
+        stop(
+          "Insufficient colors for the selected keywords.",
+          call. = FALSE
+        )
+      }
+
+      colors <- stats::setNames(
+        colors[seq_along(plot_keywords)],
+        plot_keywords
+      )
+    } else {
+      if (
+        anyNA(names(colors)) ||
+          any(!nzchar(names(colors))) ||
+          anyDuplicated(names(colors)) > 0L
+      ) {
+        stop(
+          "Named colors must have unique, non-empty names.",
+          call. = FALSE
+        )
+      }
+
+      if (!all(plot_keywords %in% names(colors))) {
+        stop(
+          "Named colors must cover all selected keywords.",
+          call. = FALSE
+        )
+      }
+    }
+  }
+
   # PLOT METADATA ------------------------------------------------------
 
   profile_label <- switch(
@@ -237,8 +607,7 @@ plot_seasonal_profile <- function(
   method_label <- switch(
     method,
     median = "Median detrended search interest",
-    stl = "STL seasonal component",
-    method
+    stl = "STL seasonal component"
   )
 
   if (is.null(title)) {
@@ -277,7 +646,6 @@ plot_seasonal_profile <- function(
 
   if ("n" %in% names(data)) {
     counts <- data$n[is.finite(data$plot_value)]
-
     counts <- counts[is.finite(counts)]
 
     if (length(counts) > 0L) {
@@ -419,7 +787,7 @@ plot_seasonal_profile <- function(
       color_limit <= 0
   ) {
     stop(
-      "color_limit must be a positive number.",
+      "color_limit must be a positive finite number.",
       call. = FALSE
     )
   }
@@ -440,12 +808,9 @@ plot_seasonal_profile <- function(
 
   if (type == "heatmap") {
     keyword_levels <- if (is.null(keywords)) {
-      sort(unique(as.character(plot_data$keyword)))
+      sort(unique(plot_data$keyword))
     } else {
-      intersect(
-        keywords,
-        unique(as.character(plot_data$keyword))
-      )
+      unique(keywords)
     }
 
     plot_data <- plot_data |>
