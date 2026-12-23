@@ -10,7 +10,7 @@ Description: Retrieves, calibrates, and analyzes Google Trends search
     time series decomposition, momentum analysis, seasonal profiling,
     anomaly detection, event analysis, competitive benchmarking,
     and visualization..
-License: `use_mit_license()`
+License: MIT + file LICENSE
 Depends:
     R (>= 4.2.0)
 Imports:
@@ -23,6 +23,7 @@ Imports:
     jsonlite,
     lubridate,
     purrr,
+    rlang,
     scales,
     slider,
     stats,
@@ -35,6 +36,6 @@ Imports:
 Config/roxygen2/version: 8.1.2
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-Suggests: 
+Suggests:
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
