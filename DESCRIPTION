@@ -1,0 +1,40 @@
+Package: GSPtrends
+Title: Google Trends Retrieval, Calibration, and Search Interest Analysis
+Version: 1.99.0.9000
+Authors@R:
+    person("Taylor", "Grant", , "taylorgrant38@gmail.com", role = c("aut", "cre"))
+Description: Retrieves, calibrates, and analyzes Google Trends search
+    interest data across multiple queries and temporal resolutions.
+    Provides adaptive query planning, cross-query calibration,
+    measurement quality assessment, share of search analysis,
+    time series decomposition, momentum analysis, seasonal profiling,
+    anomaly detection, event analysis, competitive benchmarking,
+    and visualization..
+License: `use_mit_license()`
+Depends:
+    R (>= 4.2.0)
+Imports:
+    curl,
+    dplyr,
+    ggplot2,
+    ggrepel,
+    grid,
+    igraph,
+    jsonlite,
+    lubridate,
+    purrr,
+    scales,
+    slider,
+    stats,
+    stringr,
+    tibble,
+    tidyr,
+    tools,
+    urltools,
+    utils
+Config/roxygen2/version: 8.1.2
+Encoding: UTF-8
+Roxygen: list(markdown = TRUE)
+Suggests: 
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
