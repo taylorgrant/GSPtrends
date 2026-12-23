@@ -5,11 +5,12 @@ Authors@R:
     person("Taylor", "Grant", , "taylorgrant38@gmail.com", role = c("aut", "cre"))
 Description: Retrieves, calibrates, and analyzes Google Trends search
     interest data across multiple queries and temporal resolutions.
-    Provides adaptive query planning, cross-query calibration,
-    measurement quality assessment, share of search analysis,
+    Enables comparison of search interest across independently normalized
+    queries through adaptive query planning and cross-query calibration.
+    Provides measurement quality assessment, share of search analysis,
     time series decomposition, momentum analysis, seasonal profiling,
-    anomaly detection, event analysis, competitive benchmarking,
-    and visualization..
+    anomaly detection, event analysis, competitive dynamics, and
+    visualization.
 License: MIT + file LICENSE
 Depends:
     R (>= 4.2.0)
