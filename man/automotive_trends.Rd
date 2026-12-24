@@ -31,7 +31,11 @@ as hits multiplied by scale.}
 }
 }
 \source{
-Google Trends, \url{https://trends.google.com/}
+Google Trends (\url{https://trends.google.com/}).
+Search interest data were retrieved and calibrated using GSPtrends.
+The package's MIT license applies to its original software code
+and does not grant additional rights to the underlying
+Google Trends data.
 }
 \usage{
 automotive_trends

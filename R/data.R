@@ -56,7 +56,12 @@
 #' Google Trends queries may produce different results due to
 #' sampling and historical data revisions.
 #'
-#' @source Google Trends, \url{https://trends.google.com/}
+#' @source
+#' Google Trends (\url{https://trends.google.com/}).
+#' Search interest data were retrieved and calibrated using GSPtrends.
+#' The package's MIT license applies to its original software code
+#' and does not grant additional rights to the underlying
+#' Google Trends data.
 #'
 #' @seealso [get_trends()], [calculate_share()], [query_summary()],
 #'   [decompose_trends()], [plot_interest()]
