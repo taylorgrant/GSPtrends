@@ -3,44 +3,48 @@
 
 # GSPtrends
 
-**Google Trends retrieval, calibration, and search interest analysis.**
+**Google Trends retrieval, calibration, and competitive search interest
+analysis in R.**
 
-GSPtrends is an R package for retrieving, calibrating, and analyzing
-Google Trends search interest data.
-
-Google Trends provides a valuable measure of consumer search behavior,
-but its five-term comparison limit, independent query normalization, and
-integer-valued search interest scores introduce challenges when
-analyzing larger competitive sets.
+Google Trends provides a valuable measure of relative search behavior,
+but independently normalized queries, a five-term comparison limit, and
+integer-valued interest scores make it difficult to analyze larger
+competitive sets reliably.
 
 GSPtrends addresses these challenges through adaptive query planning,
-cross-query calibration, and measurement quality assessment, alongside a
-comprehensive suite of analytical and visualization tools.
+cross-query calibration, and measurement quality assessment. It also
+provides analytical tools for distinguishing changes in competitive
+position, underlying trends, recurring seasonality, and unusual search
+activity.
 
 ## Key capabilities
 
-- Retrieval across more than five search terms
-- Cross-query calibration onto a common relative scale
-- Adaptive refinement of low-resolution measurements
-- Measurement quality assessment
-- Share of search analysis
-- Period-over-period and year-over-year comparisons
-- Time series decomposition and momentum analysis
-- Seasonal profiling
-- Anomaly detection
-- Event analysis
-- Competitive dynamics
-- Support for multiple temporal resolutions
+- Retrieve and calibrate search interest across more than five search
+  terms.
+- Adaptively refine queries to improve measurement resolution.
+- Assess measurement quality and feasible calibration bounds.
+- Analyze share of search, indexed growth, and standardized interest.
+- Summarize period-over-period and year-over-year performance.
+- Decompose time series and compare observed, adjusted, and trend
+  momentum.
+- Identify seasonal patterns, anomalies, and event-related changes.
+- Benchmark individual brands against their competitive set.
+- Visualize results with customizable ggplot2 graphics.
+
+GSPtrends supports multiple temporal resolutions, from intraday to
+monthly observations. Analytical windows adapt to the available sampling
+frequency; some methods, such as seasonal decomposition, require
+sufficient history.
 
 ## Installation
 
 Install the development version from GitHub:
 
 ``` r
-# Replace OWNER with the GitHub repository owner.
+# install.packages("remotes")
 remotes::install_github(
-  "OWNER/GSPtrends",
-  ref = "v2_rewrite"
+  "taylorgrant/GSPtrends",
+  ref = "v2-rewrite"
 )
 ```
 
@@ -49,15 +53,18 @@ remotes::install_github(
 ``` r
 library(GSPtrends)
 library(dplyr)
+library(ggplot2)
 ```
 
 ### Retrieving search interest
 
 The following example retrieves five years of weekly Google Trends
 search interest for ten luxury automotive brands in the United States.
+The search terms are restricted to the Autos & Vehicles category to
+reduce ambiguity associated with names such as Lincoln and Genesis.
 
-Searches are restricted to the Autos & Vehicles category to reduce
-ambiguity associated with search terms such as Lincoln and Genesis.
+A fixed date range makes the example reproducible in scope, although
+Google Trends values may change between retrievals.
 
 ``` r
 keywords <- c(
@@ -85,14 +92,25 @@ automotive_results <- get_trends(
 )
 ```
 
-GSPtrends automatically divides the search terms into overlapping
-queries, estimates calibration factors, assesses measurement quality,
-and requests additional comparisons when necessary and feasible.
+GSPtrends divides the search terms into overlapping queries, estimates
+calibration factors, assesses measurement quality, and requests
+additional comparisons when necessary and feasible.
+
+The delay and checkpoint support a more conservative, resumable
+retrieval workflow. Google Trends can still rate-limit requests, so a
+fixed delay does not guarantee successful retrieval. Check the returned
+status, stop reason, and measurement diagnostics before analyzing new
+results.
+
+The retrieval chunk above is not evaluated when building this README.
+The calibration and quality examples below use the saved retrieval
+snapshot.
 
 ### Cross-query calibration
 
-Google Trends independently normalizes each query, meaning that search
-interest values from separate queries cannot be directly compared.
+Google Trends independently normalizes each comparison. A value of 50 in
+one query does not necessarily represent the same relative search
+interest as a value of 50 in another.
 
 GSPtrends uses overlapping search terms to estimate multiplicative
 calibration factors that place observations on a common relative scale.
@@ -119,18 +137,31 @@ automotive_results$factors
 #> 3 q3    0.990  1.01     1         0.0200
 ```
 
+The reference query has a scale of one. Each other query is multiplied
+by its estimated scale to obtain calibrated interest.
+
 The lower and upper bounds represent feasible calibration factors under
-the assumed rounding model. They are not statistical confidence
-intervals.
+the assumed rounding model. Relative width expresses the width of this
+interval relative to the estimated factor. These are not statistical
+confidence intervals and do not account for Google Trends sampling
+error.
+
+**In this example:** BMW is the highest-interest search term in each of
+the three initial comparisons. The estimated scale factors are
+approximately one, with feasible bounds of approximately 0.99 to 1.01
+for the other two queries. This is consistent with little scaling
+ambiguity in this particular competitive set. Comparisons between terms
+of substantially different popularity can require much smaller factors
+and additional refinement.
 
 ### Measurement quality
 
-Search terms with relatively low search interest can suffer from limited
-measurement resolution when compared with substantially more popular
-terms.
+Low-interest terms can lose meaningful variation when compared with much
+more popular terms because Google Trends reports interest on a
+restricted, integer-valued scale.
 
-GSPtrends assesses measurement quality and can adaptively retrieve
-additional comparisons to improve resolution.
+GSPtrends assesses the quality of each available measurement and can
+construct additional queries to improve the resolution of weaker series.
 
 ``` r
 automotive_results$preferred |>
@@ -157,14 +188,25 @@ automotive_results$preferred |>
 #> 10 Lincoln  q2         13.8                    0.0209  adequate
 ```
 
+Relative quantization RMSE estimates rounding error relative to the mean
+reported interest of a term under a uniform rounding-error model. Lower
+values indicate better measurement resolution. The quality
+classification also considers missing, censored, and reported-zero
+observations.
+
+**In this example:** Estimated relative quantization RMSE ranges from
+0.34% for BMW to 2.09% for Lincoln. All ten brands satisfy the default
+quality criteria, so additional refinement is unnecessary.
+
+These diagnostics assess measurement resolution rather than the validity
+of a search term as a measure of consumer demand.
+
 ## Example dataset
 
-GSPtrends includes a calibrated dataset containing 2,620 weekly
-observations across ten automotive brands, covering December 2021
-through December 2026.
-
-The remaining examples use this bundled dataset and do not require live
-requests to Google Trends.
+GSPtrends includes a frozen, calibrated dataset containing 2,620 weekly
+observations across ten automotive brands, spanning December 2021
+through December 2026. The remaining examples can be run without
+retrieving any additional Google Trends data.
 
 ``` r
 data(automotive_trends)
@@ -187,60 +229,213 @@ automotive_trends |>
 #> 10 2022-02-20 00:00:00 Acura      30     1              30
 ```
 
-## Search interest
+The original `hits` column contains the reported search interest, while
+`hits_calibrated` expresses interest on the common reference scale.
+Calibration makes terms comparable across queries; it does not convert
+the series into absolute search volumes.
 
-Calibrated search interest allows direct relative comparisons across
-search terms retrieved from multiple queries.
+For the descriptive charts, we exclude observations marked as partial.
+The analytical summaries below retain their own default handling of
+potentially incomplete final observations.
 
 ``` r
-plot_interest(automotive_trends)
+plot_data <- automotive_trends |>
+  filter(!is_partial)
+
+# Reuse named colors so brands are recognizable across charts.
+brand_colors <- c(
+  Acura = "#E15759",
+  Audi = "#F28E2B",
+  BMW = "#4E79A7",
+  Cadillac = "#59A14F",
+  Genesis = "#B07AA1",
+  Lexus = "#008C95",
+  Lincoln = "#9C755F",
+  Mercedes = "#7C6FBB",
+  Porsche = "#374151",
+  Volvo = "#E377C2"
+)
+
+selected_brands <- c("BMW", "Mercedes", "Audi", "Lexus")
+```
+
+## Search interest
+
+Calibrated search interest allows direct relative comparisons across the
+search terms, regardless of the query from which each series was
+retrieved.
+
+``` r
+plot_interest(plot_data, colors = brand_colors)
 ```
 
 <img src="man/figures/README-search-interest-1.png" alt="" width="100%" />
 
+**In this example:** BMW consistently generates the highest search
+interest. Lexus grows over the five-year period and overtakes Mercedes,
+while Audi and Mercedes exhibit comparatively limited sustained growth.
+
 ### Smoothed search interest
 
-Moving averages help distinguish underlying movements in search interest
-from short-term fluctuations.
+A moving average reduces short-term volatility and emphasizes broader
+movements. A right-aligned average uses only the current and preceding
+observations.
 
 ``` r
 smoothed <- smooth_interest(
-  automotive_trends,
-  window = 13
+  plot_data,
+  window = 13,
+  align = "right"
 )
 
-plot_interest(smoothed, value = "hits_smoothed")
+plot_interest(
+  smoothed,
+  value = "hits_smoothed",
+  colors = brand_colors
+)
 ```
 
 <img src="man/figures/README-smoothed-interest-1.png" alt="" width="100%" />
 
-## Share of search
+**In this example:** The divergence between Lexus and Mercedes becomes
+clearer, as do the recurring rises and falls shared across the
+competitive set. Smoothing makes these patterns easier to see, but does
+not remove seasonality.
 
-Share of search expresses each search term’s calibrated interest as a
-proportion of total calibrated interest across the selected competitive
-set.
+### Indexed growth
+
+Relative scale and relative growth answer different questions. Indexing
+each brand to its own baseline makes it possible to compare changes in
+interest independently of differences in starting size.
 
 ``` r
-shares <- calculate_share(automotive_trends)
+indexed <- transform_interest(
+  plot_data,
+  method = "index",
+  baseline = c("2022-01-01", "2022-12-31")
+)
 
-plot_share(shares)
+indexed |>
+  smooth_interest(
+    value = "hits_transformed",
+    window = 13,
+    align = "right"
+  ) |>
+  plot_interest(
+    value = "hits_smoothed",
+    colors = brand_colors,
+    title = "Relative Growth in Search Interest",
+    subtitle = "2022 average = 100 | 13-week trailing moving average"
+  )
+```
+
+<img src="man/figures/README-indexed-interest-1.png" alt="" width="100%" />
+
+An index of 120 represents interest 20% above the brand’s baseline
+average. A brand with a higher index has grown more relative to its own
+baseline; it does not necessarily have greater absolute search interest.
+
+The same transformation function also supports conventional and robust
+z-scores, useful for comparing departures from each series’ typical
+level.
+
+## Share of search
+
+Share of search expresses each term’s calibrated interest as a
+proportion of total calibrated interest across the competitive set. A
+brand can gain search interest but lose share if its competitors grow
+faster.
+
+### Competitive composition
+
+A stacked area plot shows the distribution of search interest across the
+entire competitive set.
+
+``` r
+shares <- calculate_share(plot_data)
+
+plot_share(
+  shares,
+  type = "area",
+  colors = brand_colors
+)
 ```
 
 <img src="man/figures/README-share-of-search-1.png" alt="" width="100%" />
 
-Share of search is conditional on the selected search terms and should
-not be interpreted as market share or share of all automotive searches.
+**In this example:** BMW accounts for roughly one-fifth of search
+interest across the selected brands. The competitive structure appears
+relatively stable in the area chart, although Lexus gradually expands
+its position.
+
+### Individual share trajectories
+
+The area chart is useful for composition, but small changes in
+individual share can be difficult to see. Faceted lines make those
+movements much more visible.
+
+``` r
+smoothed_shares <- smooth_interest(
+  shares,
+  value = "share",
+  window = 13,
+  align = "right"
+)
+
+plot_share(
+  smoothed_shares,
+  value = "hits_smoothed",
+  type = "line",
+  facet = TRUE,
+  free_y = TRUE,
+  show_observed = TRUE,
+  colors = brand_colors,
+  title = "Individual Share of Search Trajectories"
+)
+```
+
+<img src="man/figures/README-share-facets-1.png" alt="" width="100%" />
+
+The lighter lines show weekly observations, while the heavier lines show
+13-week moving averages. Independent y-axis scales emphasize
+within-brand changes; the panel heights should not be used to compare
+the magnitude of different brands’ shares.
+
+To compare selected competitors on a common axis instead, use an
+unfaceted line plot:
+
+``` r
+plot_share(
+  smoothed_shares,
+  value = "hits_smoothed",
+  keywords = selected_brands,
+  type = "line",
+  colors = brand_colors
+)
+```
+
+Share is calculated across all ten brands before selecting terms for
+visualization. Subsetting this result does not change the denominator.
+Share of search is conditional on the chosen terms and should not be
+interpreted as sales market share or share of all automotive searches.
 
 ## Performance summaries
 
-GSPtrends summarizes search interest, share of search, recent
-performance, period-over-period changes, and year-over-year changes
-across configurable time horizons.
+`query_summary()` summarizes search interest, share of search, and
+recent performance over configurable observation windows. For weekly
+observations, the default windows include 4, 13, 26, and 52 weeks.
+
+| Metric | Interpretation |
+|:---|:---|
+| Mean interest | Average calibrated interest over the analysis period |
+| Mean share | Average of the individual period shares across the analysis period |
+| 13-period change | Change in average interest relative to the preceding 13 observations |
+| 13-period YoY change | Change in average interest relative to the corresponding 13 observations one year earlier |
 
 ``` r
-summary <- query_summary(automotive_trends)
+performance <- query_summary(automotive_trends)
 
-summary |>
+performance |>
   select(
     keyword,
     mean_interest,
@@ -263,25 +458,46 @@ summary |>
 #> 10 Lincoln           13.8     0.0354          -0.128       -0.0298
 ```
 
+**In this example:** All ten brands experience declining interest
+relative to the preceding 13 weeks. Lexus and BMW, however, record
+positive year-over-year growth of 3.2% and 1.4%, respectively.
+
+The contrast illustrates why a sequential decline should not
+automatically be interpreted as deterioration in brand performance.
+
 ### Competitive performance visualization
 
-Compare brands on their relative search interest and recent performance.
+Position brands on two complementary measures: competitive scale and
+recent year-over-year growth.
 
 ``` r
 plot_summary(
-  summary,
+  performance,
   x = "mean_share",
   y = "yoy_change_13",
-  size = "mean_interest"
+  size = NULL,
+  colors = brand_colors
 )
 ```
 
 <img src="man/figures/README-performance-plot-1.png" alt="" width="100%" />
 
+**In this example:** BMW combines the highest mean share with modest
+positive year-over-year growth. Lexus has the strongest recent
+year-over-year growth, whereas Mercedes retains substantial scale but
+shows the largest year-over-year decline.
+
+A scatterplot is used here because average share already represents
+scale. The optional `size` argument supports bubble charts when a third
+metric adds useful information.
+
 ## Calendar period comparisons
 
-Aggregate search interest into calendar periods and calculate
-period-over-period and year-over-year changes.
+`period_summary()` aggregates observations into calendar periods to
+support business reporting cycles, including quarterly and annual
+comparisons. The function assesses period coverage and supports
+comparisons with the preceding period and the corresponding prior-year
+period.
 
 ``` r
 quarterly <- period_summary(
@@ -313,10 +529,25 @@ quarterly |>
 #> 8 BMW     2026-07-01 00:00:00          90.5      0.213      -0.0216     0.00771
 ```
 
+**In this example:** BMW’s mean search interest falls by 11.1% in Q4
+2025, then increases by 8.1% and 7.1% in the first two quarters of 2026.
+Its mean share remains between approximately 21% and 22% across the
+displayed quarters. This suggests that much of the fluctuation in search
+interest is shared with the competitive set.
+
 ## Time series decomposition
 
-Separate observed search interest into underlying trend, seasonal
-patterns, and irregular fluctuations using STL decomposition.
+STL (seasonal and trend decomposition using LOESS) separates the
+observed series into underlying trend, recurring seasonal patterns, and
+irregular variation.
+
+| Component | Interpretation |
+|:---|:---|
+| Observed | Calibrated search interest |
+| Trend | Estimated underlying level of interest |
+| Seasonal | Recurring variation associated with the seasonal cycle |
+| Remainder | Variation not captured by the trend and seasonal components |
+| Seasonally adjusted | Observed interest minus the seasonal component |
 
 ``` r
 decomposed <- decompose_trends(automotive_trends)
@@ -329,24 +560,33 @@ plot_decomposition(
 
 <img src="man/figures/README-decomposition-1.png" alt="" width="100%" />
 
-### Underlying trends
+**In this example:** BMW and Mercedes both exhibit recurring seasonal
+fluctuations, but their underlying trends differ. BMW shows gradual
+growth across the period, whereas Mercedes shows a gradual decline.
 
-Compare underlying trends across competing brands while reducing the
-influence of recurring seasonal patterns.
+The seasonal period is inferred from the sampling frequency unless
+specified explicitly. For these weekly data, the default seasonal cycle
+is approximately one year (52 observations). STL requires complete,
+regular observations spanning more than two seasonal cycles.
+
+### Underlying trends
 
 ``` r
 plot_trend(
   decomposed,
-  keywords = c("BMW", "Mercedes", "Audi", "Lexus")
-)
+  keywords = selected_brands
+) +
+  scale_color_manual(values = brand_colors)
 ```
 
 <img src="man/figures/README-underlying-trends-1.png" alt="" width="100%" />
 
-### Trend and seasonal strength
+**In this example:** Lexus overtakes Mercedes in underlying search
+interest around the beginning of 2024 and continues to grow thereafter.
+This more clearly distinguishes its sustained growth from seasonal
+fluctuations that are common across brands.
 
-Quantify the relative strength of underlying trends and seasonal
-patterns for each search term.
+### Trend and seasonal strength
 
 ``` r
 decomposition_summary(decomposed) |>
@@ -355,29 +595,49 @@ decomposition_summary(decomposed) |>
     trend_strength,
     seasonal_strength,
     trend_change
-  )
+  ) |>
+  arrange(desc(trend_change))
 #> # A tibble: 10 × 4
 #>    keyword  trend_strength seasonal_strength trend_change
 #>    <chr>             <dbl>             <dbl>        <dbl>
-#>  1 Acura             0.370             0.679      0.0402 
-#>  2 Audi              0.177             0.648      0.00481
-#>  3 BMW               0.492             0.718      0.0849 
-#>  4 Cadillac          0.599             0.608      0.0492 
-#>  5 Genesis           0.181             0.627      0.0857 
-#>  6 Lexus             0.873             0.448      0.374  
-#>  7 Lincoln           0.359             0.642     -0.0890 
-#>  8 Mercedes          0.180             0.613     -0.0700 
-#>  9 Porsche           0.722             0.455      0.150  
-#> 10 Volvo             0.154             0.618     -0.0223
+#>  1 Lexus             0.873             0.448      0.374  
+#>  2 Porsche           0.722             0.455      0.150  
+#>  3 Genesis           0.181             0.627      0.0857 
+#>  4 BMW               0.492             0.718      0.0849 
+#>  5 Cadillac          0.599             0.608      0.0492 
+#>  6 Acura             0.370             0.679      0.0402 
+#>  7 Audi              0.177             0.648      0.00481
+#>  8 Volvo             0.154             0.618     -0.0223 
+#>  9 Mercedes          0.180             0.613     -0.0700 
+#> 10 Lincoln           0.359             0.642     -0.0890
 ```
+
+Trend and seasonal strength are bounded descriptive measures comparing
+the variance of the remainder with that of the respective component plus
+the remainder. Values closer to one indicate a more prominent component
+relative to irregular variation. The measures are not additive shares of
+total explained variance.
+
+Trend change compares the estimated final trend level with the initial
+trend level.
+
+**In this example:** Lexus exhibits the strongest underlying growth
+(+37.4%) and particularly high trend strength (0.873). Porsche also
+exhibits substantial underlying growth (+15.0%), while Mercedes (-7.0%)
+and Lincoln (-8.9%) decline. BMW’s relatively strong seasonality (0.718)
+indicates that recurring patterns are important when interpreting
+changes in its observed search interest.
 
 ## Momentum analysis
 
-Observed search interest can change because of underlying growth,
-recurring seasonality, or short-term fluctuations.
+The same recent-period comparison can be applied to observed interest,
+seasonally adjusted interest, and the estimated trend.
 
-GSPtrends compares momentum across observed, seasonally adjusted, and
-trend components.
+| Measure | Question |
+|:---|:---|
+| Observed momentum | How has actual search interest changed? |
+| Adjusted momentum | How has interest changed after removing estimated seasonality? |
+| Trend momentum | How has the estimated underlying level changed? |
 
 ``` r
 momentum_summary(decomposed) |>
@@ -402,10 +662,30 @@ momentum_summary(decomposed) |>
 #> 10 Lincoln               -0.128              -0.0328           -0.00559
 ```
 
+Each measure compares the mean of the most recent 13 observations with
+the mean of the preceding 13 observations.
+
+**In this example:** BMW’s observed momentum is -10.5%, but seasonally
+adjusted momentum is only -0.8% and underlying trend momentum is -0.3%.
+Lexus exhibits slightly positive trend momentum (+0.5%) despite an
+observed decline of 11.7%.
+
+The distinction is useful when communicating brand performance:
+substantial declines in observed interest do not necessarily indicate
+comparable declines in the underlying trend. Recent STL trend estimates,
+particularly near the end of a series, may be revised as additional
+observations become available.
+
 ## Seasonal profiling
 
-Identify recurring patterns in search behavior and compare seasonal
-effects across brands.
+Seasonal profiles identify recurring periods of higher and lower
+interest. The default median method aggregates detrended observations
+within seasonal positions, while the STL method summarizes the estimated
+seasonal component.
+
+Relative seasonal effects are expressed against each term’s average
+underlying trend, making effects comparable across brands of different
+sizes.
 
 ``` r
 seasonality <- seasonal_profile(decomposed)
@@ -418,33 +698,75 @@ plot_seasonal_profile(
 
 <img src="man/figures/README-seasonal-profile-1.png" alt="" width="100%" />
 
+**In this example:** Most brands exhibit elevated search interest during
+the summer and weaker interest toward the end of the year. BMW, Audi,
+Mercedes, and Lexus exhibit broadly similar seasonal timing. Genesis has
+a distinctive February peak, which is likely tied to its hosting the PGA
+Genesis Invitational, typically played in mid-to-late February.
+
 ### Seasonal strength and timing
 
 ``` r
-seasonal_summary(seasonality)
-#> # A tibble: 10 × 18
-#>    keyword  frequency method peak_period peak_label peak_effect peak_index
-#>    <chr>    <chr>     <chr>        <dbl> <chr>            <dbl>      <dbl>
-#>  1 Genesis  weekly    median           6 W06             0.534        153.
-#>  2 Cadillac weekly    median          29 W29             0.133        113.
-#>  3 Acura    weekly    median          29 W29             0.113        111.
-#>  4 Volvo    weekly    median          30 W30             0.113        111.
-#>  5 Mercedes weekly    median          32 W32             0.111        111.
-#>  6 Lincoln  weekly    median          33 W33             0.0973       110.
-#>  7 BMW      weekly    median          32 W32             0.0891       109.
-#>  8 Audi     weekly    median          31 W31             0.0851       109.
-#>  9 Porsche  weekly    median          21 W21             0.0931       109.
-#> 10 Lexus    weekly    median          33 W33             0.0701       107.
-#> # ℹ 11 more variables: trough_period <dbl>, trough_label <chr>,
-#> #   trough_effect <dbl>, trough_index <dbl>, amplitude <dbl>,
-#> #   seasonal_sd <dbl>, mean_abs_effect <dbl>, n_periods <int>, min_n <dbl>,
-#> #   median_n <dbl>, max_n <dbl>
+seasonal_summary(seasonality) |>
+  select(
+    keyword,
+    peak_label,
+    peak_effect,
+    peak_index,
+    trough_label,
+    trough_effect,
+    amplitude,
+    min_n
+  ) |>
+  print(width = Inf)
+#> # A tibble: 10 × 8
+#>    keyword  peak_label peak_effect peak_index trough_label trough_effect
+#>    <chr>    <chr>            <dbl>      <dbl> <chr>                <dbl>
+#>  1 Genesis  W06             0.534        153. W43                -0.131 
+#>  2 Cadillac W29             0.133        113. W48                -0.124 
+#>  3 Acura    W29             0.113        111. W47                -0.132 
+#>  4 Volvo    W30             0.113        111. W47                -0.121 
+#>  5 Mercedes W32             0.111        111. W44                -0.107 
+#>  6 Lincoln  W33             0.0973       110. W49                -0.105 
+#>  7 BMW      W32             0.0891       109. W44                -0.104 
+#>  8 Audi     W31             0.0851       109. W44                -0.104 
+#>  9 Porsche  W21             0.0931       109. W44                -0.0892
+#> 10 Lexus    W33             0.0701       107. W48                -0.0802
+#>    amplitude min_n
+#>        <dbl> <dbl>
+#>  1     0.665     5
+#>  2     0.257     5
+#>  3     0.245     5
+#>  4     0.235     5
+#>  5     0.218     5
+#>  6     0.202     5
+#>  7     0.193     5
+#>  8     0.189     5
+#>  9     0.182     5
+#> 10     0.150     5
 ```
+
+The seasonal index expresses estimated seasonal interest around a
+reference level of 100. Peak and trough effects describe the largest
+positive and negative relative seasonal deviations, respectively.
+Amplitude is the difference between these effects, and `min_n` describes
+the minimum number of contributing observations across the reported
+seasonal positions.
+
+**In this example:** BMW’s peak seasonal index is approximately 109,
+indicating that interest in its strongest seasonal week is typically
+around 9% above its mean underlying trend level. Genesis has a peak
+index of approximately 153 in week six. With only about five years of
+history, individual seasonal positions should not be treated as precise
+forecasts of future behavior.
 
 ## Anomaly detection
 
-Identify unusually high or low search interest relative to the estimated
-trend and seasonal components using robust standardized residuals.
+Anomaly detection identifies unusually large deviations from the
+estimated trend and recurring seasonal pattern. The anomaly score
+standardizes decomposition residuals using their median and median
+absolute deviation. By default, absolute scores of at least 3.5 are
+flagged.
 
 ``` r
 anomalies <- detect_anomalies(decomposed)
@@ -457,53 +779,95 @@ plot_anomalies(
 
 <img src="man/figures/README-anomalies-1.png" alt="" width="100%" />
 
-Consecutive anomalous observations can also be consolidated into
-episodes to characterize their duration, magnitude, and cumulative
-deviation from expected interest.
+The blue line represents expected interest (trend plus seasonality), and
+the grey line represents observed interest. Positive and negative
+anomalies are marked separately. A high observed value is not
+necessarily an anomaly if elevated interest is typical for that time of
+year.
+
+Consecutive anomalies of the same direction can be grouped into
+episodes, allowing isolated spikes to be distinguished from sustained
+deviations.
 
 ``` r
 summarise_anomalies(anomalies) |>
   arrange(desc(abs(cumulative_excess))) |>
-  head(10)
-#> # A tibble: 10 × 21
-#>    keyword  episode_id anomaly_direction start_date          end_date           
-#>    <chr>         <int> <chr>             <dttm>              <dttm>             
-#>  1 Genesis           5 positive          2023-02-12 00:00:00 2023-02-19 00:00:00
-#>  2 Cadillac          4 positive          2026-04-26 00:00:00 2026-05-03 00:00:00
-#>  3 Lexus             1 positive          2023-06-04 00:00:00 2023-06-11 00:00:00
-#>  4 Lexus             3 positive          2026-07-12 00:00:00 2026-07-12 00:00:00
-#>  5 BMW               2 positive          2024-06-09 00:00:00 2024-06-09 00:00:00
-#>  6 BMW               3 positive          2026-07-26 00:00:00 2026-07-26 00:00:00
-#>  7 Genesis          12 positive          2026-02-15 00:00:00 2026-02-22 00:00:00
-#>  8 Mercedes          4 positive          2026-04-12 00:00:00 2026-04-12 00:00:00
-#>  9 BMW               1 positive          2022-02-13 00:00:00 2022-02-13 00:00:00
-#> 10 Mercedes          3 positive          2026-03-29 00:00:00 2026-03-29 00:00:00
-#> # ℹ 16 more variables: duration <int>, peak_date <dttm>, peak_score <dbl>,
-#> #   mean_observed <dbl>, mean_expected <dbl>, mean_deviation <dbl>,
-#> #   cumulative_observed <dbl>, cumulative_expected <dbl>,
-#> #   cumulative_excess <dbl>, relative_excess <dbl>, frequency <chr>,
-#> #   interval_seconds <dbl>, duration_seconds <dbl>, duration_minutes <dbl>,
-#> #   duration_hours <dbl>, duration_days <dbl>
+  select(
+    keyword,
+    anomaly_direction,
+    start_date,
+    duration,
+    peak_score,
+    cumulative_excess,
+    relative_excess
+  ) |>
+  head(10) |>
+  print(width = Inf)
+#> # A tibble: 10 × 7
+#>    keyword  anomaly_direction start_date          duration peak_score
+#>    <chr>    <chr>             <dttm>                 <int>      <dbl>
+#>  1 Genesis  positive          2023-02-12 00:00:00        2      30.6 
+#>  2 Cadillac positive          2026-04-26 00:00:00        2       8.74
+#>  3 Lexus    positive          2023-06-04 00:00:00        2       4.42
+#>  4 Lexus    positive          2026-07-12 00:00:00        1       4.52
+#>  5 BMW      positive          2024-06-09 00:00:00        1       3.87
+#>  6 BMW      positive          2026-07-26 00:00:00        1       3.78
+#>  7 Genesis  positive          2026-02-15 00:00:00        2      14.6 
+#>  8 Mercedes positive          2026-04-12 00:00:00        1       5.34
+#>  9 BMW      positive          2022-02-13 00:00:00        1       3.58
+#> 10 Mercedes positive          2026-03-29 00:00:00        1       5.10
+#>    cumulative_excess relative_excess
+#>                <dbl>           <dbl>
+#>  1             20.4            0.458
+#>  2             19.3            0.277
+#>  3             19.3            0.183
+#>  4             10.0            0.150
+#>  5              9.96           0.117
+#>  6              9.74           0.108
+#>  7              9.67           0.246
+#>  8              9.63           0.180
+#>  9              9.21           0.123
+#> 10              9.21           0.174
 ```
+
+Duration is measured in observations (weeks in this example). Peak score
+describes the greatest absolute standardized deviation within an
+episode. Cumulative excess is the sum of deviations from expected
+interest, in index-period units; relative excess expresses that
+deviation as a proportion of cumulative expected interest. Ranking by
+cumulative excess emphasizes the absolute size of departures on the
+common calibrated scale, whereas relative excess describes their
+magnitude relative to the brand’s expected interest.
+
+**In this example:** Genesis exhibits one of the largest positive
+episodes in February 2023. Cadillac and Lexus also exhibit notable
+multi-week departures, while BMW has several isolated positive
+anomalies. These periods identify opportunities for further
+investigation, not formal hypothesis tests or evidence of any specific
+cause.
 
 ## Event analysis
 
-Examine changes in search interest surrounding a defined event, relative
-to a pre-event baseline.
+Event analysis compares interest during and following a specified event
+with the average interest during a preceding baseline period.
+
+The following example examines search interest around Super Bowl LIX,
+using an eight-week pre-event baseline and eight-week post-event window.
 
 ``` r
 event <- event_analysis(
   automotive_trends,
-  event_start = "2025-02-09",
-  event_name = "Super Bowl LIX",
+  event_start = "2024-02-11",
+  event_name = "Super Bowl LVIII",
   pre_periods = 8,
   post_periods = 8
 )
 
 plot_event(
   event,
-  keywords = c("BMW", "Mercedes", "Lexus", "Cadillac"),
-  metric = "lift"
+  keywords = c("Genesis", "BMW", "Lexus", "Cadillac"),
+  metric = "lift",
+  colors = brand_colors
 )
 ```
 
@@ -521,29 +885,62 @@ event$summary |>
 #> # A tibble: 10 × 5
 #>    keyword  event_lift peak_lift post_lift retained_lift
 #>    <chr>         <dbl>     <dbl>     <dbl>         <dbl>
-#>  1 Genesis      0.460     0.460    0.0635          0.138
-#>  2 BMW         -0.0667   -0.0667   0.0727         NA    
-#>  3 Lincoln     -0.0680   -0.0680   0.0583         NA    
-#>  4 Volvo       -0.0833   -0.0833   0.0521         NA    
-#>  5 Acura       -0.0877   -0.0877   0.0702         NA    
-#>  6 Cadillac    -0.0902   -0.0902   0.110          NA    
-#>  7 Audi        -0.111    -0.111    0.0491         NA    
-#>  8 Mercedes    -0.111    -0.111    0.0139         NA    
-#>  9 Lexus       -0.124    -0.124   -0.00811        NA    
-#> 10 Porsche     -0.128    -0.128   -0.00376        NA
+#>  1 Genesis     0.846     0.846     0.0342         0.0404
+#>  2 Audi        0.00524   0.00524   0.0366         7.00  
+#>  3 BMW         0.00471   0.00471   0.0785        16.7   
+#>  4 Lexus      -0.00219  -0.00219   0             NA     
+#>  5 Cadillac   -0.0123   -0.0123    0.00823       NA     
+#>  6 Lincoln    -0.0189   -0.0189    0.00943       NA     
+#>  7 Volvo      -0.0213   -0.0213    0.0160        NA     
+#>  8 Acura      -0.0226   -0.0226    0.0543        NA     
+#>  9 Porsche    -0.0538   -0.0538   -0.0358        NA     
+#> 10 Mercedes   -0.0706   -0.0706    0             NA
 ```
 
-Event analysis measures deviations from a historical baseline. It does
-not establish that the event caused the observed changes in search
-interest.
+| Metric | Interpretation |
+|:---|:---|
+| Event lift | Change in mean event-window interest relative to the pre-event mean |
+| Peak lift | Relative deviation of the highest event-window observation from the baseline |
+| Post lift | Change in mean post-event interest relative to the pre-event mean |
+| Retained lift | Post lift divided by positive event lift; undefined when event lift is non-positive |
+
+**In this example:** Two distinct patterns of search behavior emerge
+around Super Bowl LVIII. Genesis exhibits an 84.6% increase in search
+interest during the event week, followed by a rapid return toward
+baseline. However, the Genesis Invitational took place February 15–18,
+overlapping with the Super Bowl observation week. This increase is
+consistent with the recurring February peak identified in the seasonal
+analysis.
+
+BMW, which advertised during the Super Bowl, exhibits a markedly
+different pattern. Despite negligible event-week lift (+0.5%), search
+interest averages 7.9% above its pre-event baseline over the subsequent
+eight weeks — the strongest post-event performance among the ten
+automotive brands. The visualization reveals a sustained elevation in
+search interest rather than an isolated spike.
+
+The contrast illustrates the importance of examining both the magnitude
+and persistence of changes in search interest. An immediate spike does
+not necessarily translate into sustained interest, and a limited
+immediate response does not preclude stronger subsequent performance.
+
+These patterns provide useful diagnostic evidence for evaluating
+marketing activity, although the historical baseline is a descriptive
+reference rather than a causal counterfactual.
+
+Note the retained lift for BMW and Audi - roughly 1,670% and 700% lift -
+retained lift is most informative when the event produces a meaningful
+positive initial response. Ratios can become disproportionately large
+when event-week lift is close to zero.
 
 ## Competitive dynamics
 
-Distinguish brand-specific search interest movements from broader
-movements across the competitive set.
+Competitive benchmarking helps distinguish movements shared across a
+competitive set from movements that are unusual relative to that set.
 
-GSPtrends constructs a leave-one-out competitive benchmark for each
-search term and estimates its relationship with that benchmark.
+GSPtrends standardizes each series, constructs an equally weighted
+leave-one-out benchmark from the other standardized series, and
+estimates the focal term’s relationship to its benchmark.
 
 ``` r
 competitive <- competitive_dynamics(automotive_trends)
@@ -571,19 +968,38 @@ competitive$summary |>
 #> 10 Genesis             0.280                   0.217    0.0469       0.976
 ```
 
+| Metric | Interpretation |
+|:---|:---|
+| Competitive beta | Fitted change in focal standardized interest for a one-unit increase in the benchmark |
+| Competitive correlation | Historical co-movement between the focal series and its benchmark |
+| R-squared | Proportion of focal variation accounted for by the fitted benchmark |
+| Residual SD | Typical dispersion of unexplained variation, in standardized interest units |
+
+**In this example:** Acura, BMW, and Audi exhibit strong competitive
+co-movement, with the fitted benchmark accounting for approximately 77%,
+73%, and 70% of their historical variation, respectively. Lexus exhibits
+weaker co-movement (R-squared of 0.306), and Genesis exhibits very
+little (0.047).
+
+These differences indicate that some series move much more closely with
+the selected competitive set than others. The models describe historical
+relationships and do not isolate the effects of competitive activity.
+
 ### Brand-specific movements
 
-``` r
-library(ggplot2)
+The model residual is the difference between observed standardized
+interest and the value fitted from the competitive benchmark.
 
+``` r
 competitive$data |>
   filter(keyword %in% c("BMW", "Mercedes", "Lexus")) |>
   ggplot(aes(date, residual, color = keyword)) +
   geom_hline(yintercept = 0, linetype = "dashed") +
   geom_line(linewidth = 0.7) +
   facet_wrap(~keyword, ncol = 1) +
+  scale_color_manual(values = brand_colors) +
   labs(
-    title = "Brand-specific search interest movements",
+    title = "Brand-specific Search Interest Movements",
     subtitle = "Residual deviations from competitive benchmarks",
     x = NULL,
     y = "Standardized residual",
@@ -595,14 +1011,52 @@ competitive$data |>
 
 <img src="man/figures/README-competitive-residuals-1.png" alt="" width="100%" />
 
-These residuals represent movements not explained by the specified
-competitive benchmark. They should not be interpreted as causal
-estimates of marketing effectiveness.
+**In this example:** Lexus exhibits increasingly positive deviations
+from its competitive benchmark, while Mercedes exhibits increasingly
+negative deviations. BMW generally fluctuates around its fitted
+benchmark, with occasional larger deviations.
 
-## Data source
+This complements the underlying trend analysis by highlighting sustained
+differences relative to competitive movement. Residuals can reflect
+brand-specific developments, differences in seasonality, search-term
+ambiguity, or other omitted influences; they are not causal estimates of
+marketing effectiveness.
 
-Google Trends (<https://trends.google.com/>).
+## What the example demonstrates
 
-The example data represents a static snapshot. Repeating the original
-queries may produce different results due to sampling and historical
-data revisions.
+Taken together, these methods provide several complementary perspectives
+on search behavior:
+
+- **Scale and share:** BMW leads the selected competitive set, while
+  Lexus gains competitive ground.
+- **Underlying growth:** Lexus shows the strongest sustained growth;
+  Mercedes and Lincoln exhibit declining underlying interest.
+- **Recent performance:** Much of the late-period decline in observed
+  interest becomes smaller following seasonal adjustment.
+- **Diagnostic insights:** Seasonal patterns, unusual episodes, and
+  competitive benchmark residuals identify periods and brands worthy of
+  further investigation.
+
+The objective is not simply to retrieve search interest, but to
+distinguish between different types of movement before drawing strategic
+conclusions.
+
+## Data source and interpretation
+
+Data source: [Google Trends](https://trends.google.com/).
+
+The example data represents a static snapshot of US web searches,
+restricted to the Autos & Vehicles category (47). Repeating the original
+queries may produce different values due to sampling and historical data
+revisions.
+
+Google Trends measures relative search activity, not absolute search
+counts, consumer sentiment, consideration, or sales. Search-term
+selection, geography, search property, category, and time range affect
+interpretation. Calibration and measurement diagnostics improve the
+comparability and resolution of the reported values under their
+assumptions; they do not remove all measurement uncertainty.
+
+GSPtrends uses Google Trends web endpoints, whose availability and
+behavior may change. The package’s retrieval and analysis functions are
+documented individually in the R help system.
