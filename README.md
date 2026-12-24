@@ -43,8 +43,7 @@ Install the development version from GitHub:
 ``` r
 # install.packages("remotes")
 remotes::install_github(
-  "taylorgrant/GSPtrends",
-  ref = "v2-rewrite"
+  "taylorgrant/GSPtrends"
 )
 ```
 
@@ -266,7 +265,8 @@ search terms, regardless of the query from which each series was
 retrieved.
 
 ``` r
-plot_interest(plot_data, colors = brand_colors)
+plot_interest(plot_data, colors = brand_colors) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-search-interest-1.png" alt="" width="100%" />
@@ -292,7 +292,8 @@ plot_interest(
   smoothed,
   value = "hits_smoothed",
   colors = brand_colors
-)
+) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-smoothed-interest-1.png" alt="" width="100%" />
@@ -326,7 +327,8 @@ indexed |>
     colors = brand_colors,
     title = "Relative Growth in Search Interest",
     subtitle = "2022 average = 100 | 13-week trailing moving average"
-  )
+  ) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-indexed-interest-1.png" alt="" width="100%" />
@@ -358,7 +360,8 @@ plot_share(
   shares,
   type = "area",
   colors = brand_colors
-)
+) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-share-of-search-1.png" alt="" width="100%" />
@@ -391,7 +394,8 @@ plot_share(
   show_observed = TRUE,
   colors = brand_colors,
   title = "Individual Share of Search Trajectories"
-)
+) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-share-facets-1.png" alt="" width="100%" />
@@ -411,7 +415,8 @@ plot_share(
   keywords = selected_brands,
   type = "line",
   colors = brand_colors
-)
+) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 Share is calculated across all ten brands before selecting terms for
@@ -477,7 +482,8 @@ plot_summary(
   y = "yoy_change_13",
   size = NULL,
   colors = brand_colors
-)
+) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-performance-plot-1.png" alt="" width="100%" />
@@ -555,7 +561,8 @@ decomposed <- decompose_trends(automotive_trends)
 plot_decomposition(
   decomposed,
   keywords = c("BMW", "Mercedes")
-)
+) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-decomposition-1.png" alt="" width="100%" />
@@ -576,7 +583,8 @@ plot_trend(
   decomposed,
   keywords = selected_brands
 ) +
-  scale_color_manual(values = brand_colors)
+  scale_color_manual(values = brand_colors) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-underlying-trends-1.png" alt="" width="100%" />
@@ -693,7 +701,8 @@ seasonality <- seasonal_profile(decomposed)
 plot_seasonal_profile(
   seasonality,
   type = "heatmap"
-)
+) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-seasonal-profile-1.png" alt="" width="100%" />
@@ -774,7 +783,8 @@ anomalies <- detect_anomalies(decomposed)
 plot_anomalies(
   anomalies,
   keywords = c("BMW", "Mercedes", "Lexus")
-)
+) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-anomalies-1.png" alt="" width="100%" />
@@ -868,7 +878,8 @@ plot_event(
   keywords = c("Genesis", "BMW", "Lexus", "Cadillac"),
   metric = "lift",
   colors = brand_colors
-)
+) +
+  ggplot2::labs(caption = "Source: Google Trends")
 ```
 
 <img src="man/figures/README-event-analysis-1.png" alt="" width="100%" />
@@ -1001,6 +1012,7 @@ competitive$data |>
   labs(
     title = "Brand-specific Search Interest Movements",
     subtitle = "Residual deviations from competitive benchmarks",
+    caption = "Source: Google Trends",
     x = NULL,
     y = "Standardized residual",
     color = NULL
@@ -1041,22 +1053,21 @@ The objective is not simply to retrieve search interest, but to
 distinguish between different types of movement before drawing strategic
 conclusions.
 
-## Data source and interpretation
+## Data source and responsible use
 
 Data source: [Google Trends](https://trends.google.com/).
 
-The example data represents a static snapshot of US web searches,
-restricted to the Autos & Vehicles category (47). Repeating the original
-queries may produce different values due to sampling and historical data
-revisions.
+GSPtrends retrieves publicly available search interest data from Google
+Trends. All underlying search interest data are sourced from Google
+Trends.
 
-Google Trends measures relative search activity, not absolute search
-counts, consumer sentiment, consideration, or sales. Search-term
-selection, geography, search property, category, and time range affect
-interpretation. Calibration and measurement diagnostics improve the
-comparability and resolution of the reported values under their
-assumptions; they do not remove all measurement uncertainty.
+The package is an independent, unofficial implementation and is not
+affiliated with or endorsed by Google. It relies on undocumented
+endpoints that may change or become unavailable without notice.
 
-GSPtrends uses Google Trends web endpoints, whose availability and
-behavior may change. The package’s retrieval and analysis functions are
-documented individually in the R help system.
+Users are responsible for complying with Google’s Terms of Service,
+respecting rate limits, and appropriately attributing Google Trends when
+publishing results.
+
+The package’s MIT license applies to its original software code and does
+not grant additional rights to underlying Google Trends data.
