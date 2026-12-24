@@ -1,6 +1,6 @@
 Package: GSPtrends
 Title: Google Trends Retrieval, Calibration, and Search Interest Analysis
-Version: 1.99.0.9000
+Version: 2.0.0
 Authors@R:
     person("Taylor", "Grant", , "taylorgrant38@gmail.com", role = c("aut", "cre"))
 Description: Retrieves, calibrates, and analyzes Google Trends search
