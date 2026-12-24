@@ -1057,7 +1057,7 @@ cause.
 Event analysis compares interest during and following a specified event
 with the average interest during a preceding baseline period.
 
-The following example examines search interest around Super Bowl LIX,
+The following example examines search interest around Super Bowl LVIII,
 using an eight-week pre-event baseline and eight-week post-event window.
 
 ``` r
