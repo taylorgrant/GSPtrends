@@ -2,25 +2,55 @@
 % Please edit documentation in R/calculate_share.R
 \name{calculate_share}
 \alias{calculate_share}
-\title{Calculate share of search}
+\title{Calculate Share of Search}
 \usage{
-calculate_share(tbl, ma, pal)
+calculate_share(data)
 }
 \arguments{
-\item{tbl}{Data frame output from Google Trends API}
-
-\item{ma}{Moving average to apply via Shiny sliderInput}
-
-\item{pal}{Color palette selected by user in Shiny}
+\item{data}{A data frame containing \code{date}, \code{keyword},
+and \code{hits_calibrated} columns, with one observation
+per keyword per timestamp.}
 }
 \value{
-list containing 3 plots (share line, share area, zscore area) and 3 tables of data used
+The input data with two additional columns:
+\describe{
+\item{total_hits}{Total calibrated search interest across
+all keywords at each timestamp.}
+\item{share}{Keyword-level share of total calibrated
+search interest.}
+}
 }
 \description{
-Calculates the share of search for each search term and date period.
-Share is calculated for raw hits data as well as several moving averages (via Shiny sliderInput). Z-scores are also calculated for each time period and Keyword.
+Calculates each keyword's proportion of total calibrated
+search interest at each timestamp.
+}
+\details{
+Share is calculated by dividing each keyword's calibrated
+search interest by the total calibrated search interest
+across all keywords at the same timestamp.
+
+The competitive universe is defined by all unique keywords
+in the supplied dataset.
+
+Share is undefined when any keyword is absent or has missing
+calibrated interest at a timestamp, or when total calibrated
+interest is zero.
+
+Shares are expressed as proportions between zero and one.
+They represent relative search interest within the supplied
+competitive universe, not absolute market share or share
+of all Google searches.
+
+Calibrated interest values must be non-negative but are
+not restricted to the original Google Trends 0-100 scale.
 }
 \examples{
-\dontrun{
-calculate_share(tbl)}
+data <- data.frame(
+  date = rep(as.Date("2024-01-01"), 3),
+  keyword = c("BMW", "Audi", "Lexus"),
+  hits_calibrated = c(60, 30, 30)
+)
+
+calculate_share(data)
+
 }
