@@ -73,3 +73,52 @@
 #'
 #' plot_interest(automotive_trends)
 "automotive_trends"
+
+#' Google Trends category taxonomy
+#'
+#' A hierarchical reference dataset containing Google Trends category
+#' identifiers, category names, and their relationships within the
+#' Google Trends classification system.
+#'
+#' @format A tibble with five variables:
+#' \describe{
+#'   \item{category_id}{Integer Google Trends category identifier.}
+#'   \item{category}{Category name.}
+#'   \item{parent_id}{Identifier of the immediate parent category.
+#'     Missing for the root category.}
+#'   \item{depth}{Hierarchical depth, with zero representing the
+#'     root category.}
+#'   \item{category_path}{Full hierarchical path from the root
+#'     to the category.}
+#' }
+#'
+#' @details
+#' Category identifiers can be supplied to the `category` argument
+#' of [get_trends()] and [fetch_trends()].
+#'
+#' Category zero represents all categories.
+#'
+#' Categories may appear under multiple parent categories or
+#' hierarchical paths. Consequently, `category_id` is not a unique
+#' row identifier.
+#'
+#' The dataset represents a static snapshot of the Google Trends
+#' category taxonomy retrieved on December 23, 2026. Category
+#' definitions and availability may change over time.
+#'
+#' @source
+#' Google Trends (\url{https://trends.google.com/}).
+#' Retrieved from the Google Trends category picker endpoint.
+#' The package's MIT license does not grant additional rights
+#' to the underlying Google Trends data.
+#'
+#' @examples
+#' # Find automotive categories
+#' subset(trends_categories, grepl("Autos & Vehicles", category_path))
+#'
+#' # List top-level categories
+#' subset(trends_categories, depth == 1)
+#'
+#' # Look up a specific category
+#' subset(trends_categories, category_id == 47)
+"trends_categories"
