@@ -53,6 +53,7 @@ remotes::install_github(
 library(GSPtrends)
 library(dplyr)
 library(ggplot2)
+library(stringr)
 ```
 
 ### Retrieving search interest
@@ -104,6 +105,201 @@ results.
 The retrieval chunk above is not evaluated when building this README.
 The calibration and quality examples below use the saved retrieval
 snapshot.
+
+### Specifying date ranges
+
+The `time` argument accepts standard Google Trends relative date ranges
+or explicit start and end dates. The requested date range influences the
+temporal resolution of the returned observations.
+
+| Time argument             | Date range        | Typical granularity |
+|:--------------------------|:------------------|:--------------------|
+| `"now 1-H"`               | Past hour         | Minute              |
+| `"now 4-H"`               | Past four hours   | Minute              |
+| `"now 1-d"`               | Past day          | Minute              |
+| `"now 7-d"`               | Past seven days   | Hourly              |
+| `"today 1-m"`             | Past 30 days      | Daily               |
+| `"today 3-m"`             | Past 90 days      | Daily               |
+| `"today 12-m"`            | Past 12 months    | Weekly              |
+| `"today+5-y"`             | Past five years   | Weekly              |
+| `"all"`                   | 2004 to present   | Monthly             |
+| `"2022-01-01 2025-12-31"` | Custom date range | Range-dependent     |
+
+The five-year date range is the default. For reproducible research,
+explicit start and end dates are recommended because relative date
+ranges shift with each retrieval.
+
+Temporal resolution is determined by Google Trends and may vary. Use
+`infer_frequency()` to inspect the frequency, regularity, and seasonal
+characteristics of the returned observations.
+
+``` r
+infer_frequency(automotive_trends)
+#> $frequency
+#> [1] "weekly"
+#> 
+#> $interval_seconds
+#> [1] 604800
+#> 
+#> $start
+#> [1] "2021-12-19 UTC"
+#> 
+#> $end
+#> [1] "2026-12-20 UTC"
+#> 
+#> $n_observations
+#> [1] 262
+#> 
+#> $n_expected
+#> [1] 262
+#> 
+#> $n_missing
+#> [1] 0
+#> 
+#> $coverage
+#> [1] 1
+#> 
+#> $regular
+#> [1] TRUE
+#> 
+#> $aligned
+#> [1] TRUE
+#> 
+#> $periods
+#> hour  day week year 
+#>   NA   NA    1   52 
+#> 
+#> $seasonal_period
+#> [1] 52
+#> 
+#> $seasonal_cycles
+#> [1] 5.038462
+#> 
+#> $stl_eligible
+#> [1] TRUE
+```
+
+### Selecting search categories
+
+By default, Google Trends retrieves search interest across all
+categories (`category = 0`). Restricting a query to a specific category
+can help disambiguate search terms that have multiple meanings and focus
+the analysis on a relevant industry or subject area.
+
+GSPtrends includes `trends_categories`, a hierarchical reference dataset
+containing Google Trends category identifiers, names, parent
+identifiers, hierarchical depth, and full category paths.
+
+The top-level categories provide a useful starting point for exploring
+the taxonomy.
+
+``` r
+trends_categories |>
+  filter(depth == 1) |>
+  select(category_id, category) |>
+  arrange(category) |>
+  knitr::kable(
+    col.names = c("Category ID", "Category")
+  )
+```
+
+| Category ID | Category                |
+|------------:|:------------------------|
+|           3 | Arts & Entertainment    |
+|          47 | Autos & Vehicles        |
+|          44 | Beauty & Fitness        |
+|          22 | Books & Literature      |
+|          12 | Business & Industrial   |
+|           5 | Computers & Electronics |
+|           7 | Finance                 |
+|          71 | Food & Drink            |
+|           8 | Games                   |
+|          45 | Health                  |
+|          65 | Hobbies & Leisure       |
+|          11 | Home & Garden           |
+|          13 | Internet & Telecom      |
+|         958 | Jobs & Education        |
+|          19 | Law & Government        |
+|          16 | News                    |
+|         299 | Online Communities      |
+|          14 | People & Society        |
+|          66 | Pets & Animals          |
+|          29 | Real Estate             |
+|         533 | Reference               |
+|         174 | Science                 |
+|          18 | Shopping                |
+|          20 | Sports                  |
+|          67 | Travel                  |
+
+The full hierarchical paths allow users to explore more specific
+categories within a broader subject area. For example, the following
+identifies the immediate subcategories of Autos & Vehicles (category
+47).
+
+``` r
+trends_categories |>
+  filter(parent_id == 47) |>
+  select(category_id, category) |>
+  arrange(category) |>
+  knitr::kable(
+    col.names = c("Category ID", "Category")
+  )
+```
+
+| Category ID | Category                         |
+|------------:|:---------------------------------|
+|        1190 | Automotive Industry              |
+|        1191 | Bicycles & Accessories           |
+|        1140 | Boats & Watercraft               |
+|        1213 | Campers & RVs                    |
+|        1013 | Classic Vehicles                 |
+|        1214 | Commercial Vehicles              |
+|         806 | Custom & Performance Vehicles    |
+|         810 | Hybrid & Alternative Vehicles    |
+|        1317 | Microcars & City Cars            |
+|         273 | Motorcycles                      |
+|         148 | Off-Road Vehicles                |
+|        1147 | Personal Aircraft                |
+|        1212 | Scooters & Mopeds                |
+|         610 | Trucks & SUVs                    |
+|         815 | Vehicle Brands                   |
+|        1294 | Vehicle Codes & Driving Laws     |
+|         170 | Vehicle Licensing & Registration |
+|         138 | Vehicle Maintenance              |
+|          89 | Vehicle Parts & Accessories      |
+|         473 | Vehicle Shopping                 |
+|         803 | Vehicle Shows                    |
+
+To search across the entire taxonomy, filter by category name or
+hierarchical path.
+
+``` r
+trends_categories |>
+  filter(
+    str_detect(category, regex("luxury", ignore_case = TRUE))
+  ) |>
+  select(category_id, category_path) |>
+  knitr::kable(
+    col.names = c("Category ID", "Category path")
+  )
+```
+
+| Category ID | Category path                              |
+|------------:|:-------------------------------------------|
+|         696 | All categories \> Shopping \> Luxury Goods |
+
+The selected category identifier can then be supplied to the `category`
+argument of `get_trends()` or `fetch_trends()`.
+
+Categories may appear under multiple hierarchical paths, so category
+identifiers are not necessarily unique within the reference dataset.
+
+Category filtering can improve the contextual relevance of search
+interest data, but it does not guarantee that all unrelated search
+activity is excluded.
+
+*Source: Google Trends. The category taxonomy represents a static
+snapshot and may change over time.*
 
 ### Cross-query calibration
 

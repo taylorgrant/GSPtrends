@@ -20,6 +20,7 @@ knitr::opts_chunk$set(
 library(GSPtrends)
 library(dplyr)
 library(ggplot2)
+library(stringr)
 
 # Render the retrieval diagnostics from a saved snapshot, not a live request.
 automotive_results <- readRDS("data-raw/readme_trends.rds")
@@ -72,6 +73,7 @@ remotes::install_github(
 library(GSPtrends)
 library(dplyr)
 library(ggplot2)
+library(stringr)
 ```
 
 ### Retrieving search interest
@@ -121,6 +123,107 @@ stop reason, and measurement diagnostics before analyzing new results.
 
 The retrieval chunk above is not evaluated when building this README.
 The calibration and quality examples below use the saved retrieval snapshot.
+
+### Specifying date ranges
+
+The `time` argument accepts standard Google Trends relative date ranges
+or explicit start and end dates. The requested date range influences
+the temporal resolution of the returned observations.
+
+```{r date-ranges, echo=FALSE}
+tibble::tribble(
+  ~`Time argument`            , ~`Date range`       , ~`Typical granularity` ,
+  '`"now 1-H"`'               , "Past hour"         , "Minute"               ,
+  '`"now 4-H"`'               , "Past four hours"   , "Minute"               ,
+  '`"now 1-d"`'               , "Past day"          , "Minute"               ,
+  '`"now 7-d"`'               , "Past seven days"   , "Hourly"               ,
+  '`"today 1-m"`'             , "Past 30 days"      , "Daily"                ,
+  '`"today 3-m"`'             , "Past 90 days"      , "Daily"                ,
+  '`"today 12-m"`'            , "Past 12 months"    , "Weekly"               ,
+  '`"today+5-y"`'             , "Past five years"   , "Weekly"               ,
+  '`"all"`'                   , "2004 to present"   , "Monthly"              ,
+  '`"2022-01-01 2025-12-31"`' , "Custom date range" , "Range-dependent"
+) |>
+  knitr::kable(align = c("l", "l", "l"))
+```
+
+The five-year date range is the default. For reproducible research,
+explicit start and end dates are recommended because relative date
+ranges shift with each retrieval.
+
+Temporal resolution is determined by Google Trends and may vary.
+Use `infer_frequency()` to inspect the frequency, regularity, and
+seasonal characteristics of the returned observations.
+
+```{r inspect-frequency}
+infer_frequency(automotive_trends)
+```
+
+### Selecting search categories
+
+By default, Google Trends retrieves search interest across all
+categories (`category = 0`). Restricting a query to a specific category
+can help disambiguate search terms that have multiple meanings and
+focus the analysis on a relevant industry or subject area.
+
+GSPtrends includes `trends_categories`, a hierarchical reference
+dataset containing Google Trends category identifiers, names,
+parent identifiers, hierarchical depth, and full category paths.
+
+The top-level categories provide a useful starting point for
+exploring the taxonomy.
+
+```{r top-level-categories}
+trends_categories |>
+  filter(depth == 1) |>
+  select(category_id, category) |>
+  arrange(category) |>
+  knitr::kable(
+    col.names = c("Category ID", "Category")
+  )
+```
+
+The full hierarchical paths allow users to explore more specific
+categories within a broader subject area. For example, the following
+identifies the immediate subcategories of Autos & Vehicles
+(category 47).
+
+```{r automotive-categories}
+trends_categories |>
+  filter(parent_id == 47) |>
+  select(category_id, category) |>
+  arrange(category) |>
+  knitr::kable(
+    col.names = c("Category ID", "Category")
+  )
+```
+
+To search across the entire taxonomy, filter by category name or
+hierarchical path.
+
+```{r search-categories}
+trends_categories |>
+  filter(
+    str_detect(category, regex("luxury", ignore_case = TRUE))
+  ) |>
+  select(category_id, category_path) |>
+  knitr::kable(
+    col.names = c("Category ID", "Category path")
+  )
+```
+
+The selected category identifier can then be supplied to the
+`category` argument of `get_trends()` or `fetch_trends()`.
+
+Categories may appear under multiple hierarchical paths, so category
+identifiers are not necessarily unique within the reference dataset.
+
+Category filtering can improve the contextual relevance of search
+interest data, but it does not guarantee that all unrelated search
+activity is excluded.
+
+*Source: Google Trends. The category taxonomy represents a static
+snapshot and may change over time.*
 
 ### Cross-query calibration
 
